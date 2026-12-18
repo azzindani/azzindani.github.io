@@ -849,10 +849,9 @@ against ~110 bio cells, and no node budget can be raised to meet it —
   included, so the whole mesh takes one depth treatment; the wire loop draws a
   signal's route again only while the signal is on it.
 - **Signals run along the mesh, between cells** (`junctionLinks`), and the
-  motion comes from the cells (`junctionSkin`, `JUNCTION_ORBIT`) — see
-  "Junction figures move and fire" below. Per-vertex orbits on EVERY vertex
-  would bend every row and column into a zigzag; orbits on the cells, with
-  the bare vertices skinned to them, bend the surface smoothly.
+  bare vertices are skinned to the cells (`junctionSkin`), so the mesh flies
+  in and scatters with them. Once formed it HOLDS STILL — see "Junction
+  figures hold still and fire" below.
 - A junction figure's structured wires are straight (`drawWirePathRaw`), or the
   bio curve would not meet the straight junction wires beside it.
 - **Everything scales with the drawn size.** The cell COUNT follows the drawn
@@ -866,7 +865,7 @@ against ~110 bio cells, and no node budget can be raised to meet it —
   neurites and glow shrink. That has been true of every figure all along and
   their sizes were chosen on it, so it is left alone there; on a junction
   figure the cells must come out smaller than a soma, so the outline shrinks
-  too, and `scale` is 0.75 to suit.
+  too, and the face's `scale` is 0.75 to suit (the arm's is 1.35 — below).
 - Per-frame, every vertex is placed once into a scratch array
   (`placeJunctions`), not once per edge end; that took stage 5's p90 frame
   back to the baseline's.
@@ -892,10 +891,45 @@ against ~110 bio cells, and no node budget can be raised to meet it —
   `self.requestAnimationFrame` through `worker.evaluate`, and alternate the two
   builds run by run — one run each is noise.
 
-### Junction figures move and fire
+### Junction figures hold still and fire
 
-**The first junction versions of the face and the arm were still, and nothing
-fired on them** — reported on sight. Two causes, both from taking cells out of
+**What moves on a formed junction figure is what is alive, and nothing
+else.** The mesh is a drawing of a solid object — a face, a machine — and a
+solid object does not ripple. The cells pulse and flash as signals arrive, and
+the signals run the mesh lines between them; the wires and the vertices stay
+exactly where the figure put them. The figure still flies in and scatters with
+every transition (the vertices are skinned to the cells, so the mesh travels
+with them); it only stops once it is there.
+
+This was got wrong in both directions, each reported on sight:
+
+1. **Still and silent.** The first junction versions had nowhere for signals to
+   run and nothing moved at all (below).
+2. **Floating.** The fix for that gave the whole surface a travelling wave
+   plus an orbit per cell (`JUNCTION_WAVE`, `JUNCTION_ORBIT`). The owner read
+   it as slop — "the face wire frame should be freeze and not moving or
+   floating around. only the neurons that active and the data that move" —
+   and both constants are gone. The life has to come from the firing, not from
+   the geometry.
+
+Three things make "held still" hold:
+
+- **A cell sits ON its vertex** in `updatePhase` — no `FORM_FLOAT`, no orbit.
+  And not at `formAmount` either: it eases toward 1 and never arrives, and the
+  remainder is a pull toward the cell's DRIFTING physics position hundreds of
+  px away, which at 0.99 is a few px of creep across the whole mesh. The
+  junction branch blends by `min(1, k * 1.03)`, exactly 1 from 0.97 on.
+- **Axons fade out as the figure forms** (`n.formAxon = 1 - formAmount`, read
+  by `drawBioNeuron`'s axon block only). An axon runs off at whatever angle it
+  was dealt, so on the face its terminal bulbs landed between the wires as
+  loose pink dots. The dendrites stay — they are the cell.
+- **Measured as stillness**: the share of the figure's lit pixels unchanged
+  across six frames 300ms apart. Face (stage 5) 8.8% -> **76.6%**; arm
+  (stage 7, blue wire pixels only) 35.2% -> **77.5%**, on three times the lit
+  pixels (8,114 -> 24,756) because its cells now show. What still changes is
+  the cells pulsing and the signals moving, which is the point.
+
+The silent version came from two causes, both from taking cells out of
 the mesh:
 
 - **Signals had almost nowhere to run.** A signal travels between two NEURONS,
@@ -903,8 +937,8 @@ the mesh:
   the arm had **40** of them (the face 98), against the 168 wires of the frame
   it replaced. Most cells sat in a territory of bare vertices with no wire of
   their own to another cell.
-- **The surface was rigid.** Bare vertices sat on their targets, and the cells
-  rode one shared wave, so the figure moved as a single sheet.
+- **Bare vertices did not follow the cells**, so a figure could not assemble
+  as one piece with them.
 
 The fixes, all in `neural-bg.js`:
 
@@ -918,14 +952,18 @@ The fixes, all in `neural-bg.js`:
   the actual mesh lines and lights them as it goes (`strokeRoute`), rather than
   cutting straight across between its two cells. Trails of route signals are
   recorded in screen space.
-- **`junctionSkin` makes the surface move with the cells.** Each bare vertex
+- **`junctionSkin` makes the surface travel with the cells.** Each bare vertex
   follows its 4 nearest cells, weighted `1/(d^2+s^2)` with `s` the mean
   cell spacing. Inverse-square without the softening put kinks into the face's
-  profile, where a vertex sat almost on one cell and swung with it alone.
-- **`JUNCTION_ORBIT` (0.8)** gives each cell its own small orbit on top of the
-  shared wave, so the skinned surface ripples instead of translating.
-- **`sigSpawn` 1.6 on the arm.** It has 92 routes against the face's ~250, and
-  at the ambient rate its median was 0 live signals.
+  profile, where a vertex sat almost on one cell and swung with it alone. With
+  the cells held still it now matters only in transit.
+- **The arm fires harder: `sigSpawn` 5, `sigMax` 1.4, cell `scale` 1.35.** It
+  has ~90 routes against the face's ~250. `sigSpawn` 1.6 matched the old
+  arm's signal count, and once the figure stopped floating it still read as
+  idle — "the robotic arm only floating and have no neural active". And at
+  the face's 0.75 an ai cell (a small hexagon) came out a ~2px mark lost in
+  the wire colour, so there was nothing visible to fire. `sigMax` is passed
+  through `getShapePoints` like `sigSpawn`.
 
 Measured over three runs each, live signals median at the held figure: the
 face 9/6/6 before the junction rebuild and 7/12/11 after this fix; the arm
@@ -934,6 +972,14 @@ worker canvas, three alternating runs, med/p90): stage 5 entering 29.2/44.3 ->
 25.3/33.3, holding 26.9/30.5 -> 26.8/30.2; stage 7 entering 34.8/38.6 ->
 34.9/38.9, holding 34.6/36.6 -> 33.8/36.1. A 390x844 phone held 16.7 median at
 every case on both stages.
+
+The arm's heavier firing, against the floating build (stage 7, worker canvas,
+1440x900 dpr 2, two alternating runs): holding 30.4/32.6 median against
+34.8/33.0, at parity; entering p90 57.4/56.9 against 46.8/47.5, about 10ms
+worse while the figure assembles and fires into place at once. The page's own
+frames are unchanged at 33.3, and a 390x844 phone is 16.7 median throughout
+with p90 at parity. The entering cost is accepted: it is the figure, and
+`FIDELITY IS NOT NEGOTIABLE` says where frame rate may come from instead.
 
 ### The arm graph (stage 7)
 

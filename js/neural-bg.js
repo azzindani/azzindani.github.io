@@ -281,17 +281,13 @@ function createEngine(ENV) {
         JUNCTION_WIDTH_BACK: 0.22,
         JUNCTION_ALPHA_BACK: 0.25,
         JUNCTION_CELL_BACK: 0.45,
-        // The mesh floats as one surface: a slow travelling wave across it,
-        // so every vertex of a curve moves with its neighbours and the
-        // curve bends rather than kinks. Radians per px of figure space.
-        JUNCTION_WAVE: 0.009,
-        // ...and on top of it each cell keeps its own orbit, as the cells of
-        // every other figure do, at this fraction of FORM_FLOAT. The bare
-        // vertices are skinned to the cells (junctionSkin), so the orbit bends
-        // the surface smoothly around each cell rather than pulling one point
-        // out of a line. Without it the whole figure moved as one rigid sheet
-        // and read as a still drawing.
-        JUNCTION_ORBIT: 0.8,
+        // A junction figure HOLDS STILL once it has formed. It used to float —
+        // a travelling wave across the mesh plus an orbit per cell — and the
+        // owner read that as slop: a wireframe is a drawing of a solid object,
+        // and a solid object does not ripple. What moves on it is what is
+        // ALIVE: cells pulse and flash as signals arrive, and the signals
+        // themselves run the mesh between them. The figure still flies in and
+        // scatters with every transition; it only stops once it is there.
         // Both graph figures are centred low rather than on H/2: at the height
         // they fill, a figure centred in the viewport puts its crown under the
         // navbar.
@@ -935,15 +931,20 @@ function createEngine(ENV) {
             // Authored reaching right; stage 7 puts it on the right of the
             // viewport, so it turns to reach toward the copy.
             mirror: true,
-            scale: 0.75,
+            // An ai cell is a small hexagon; at the face's 0.75 the arm's cells
+            // were ~2px marks lost in the wire colour, and with the figure
+            // held still the cells and the signals between them are ALL the
+            // life it has. Drawn big enough to read as nodes that fire.
+            scale: 1.35,
             // The FRONT wire's weight, as on the face; depth thins it back.
             wireAlpha: 1.15, wireWidth: 1.6,
             // Signal traffic. Signals run cell to cell along the mesh
             // (junctionLinks), and the arm is drawn smaller than the face so
-            // it gets fewer cells and so fewer routes: ~90 against the old
-            // frame's 168 edges. At the ambient rate that left it nearly
-            // silent; at 1.6 it runs as many live signals as the old arm.
-            sigSpawn: 1.6,
+            // it gets fewer cells and so fewer routes: ~90 against the face's
+            // ~250. At 1.6 it matched the old arm's count and still read as
+            // idle once the figure stopped floating — the owner's word was
+            // "no neural active". sigMax lifts the shared cap to match.
+            sigSpawn: 5, sigMax: 1.4,
         },
         headGraph: {
             kind: 'bio',
@@ -1281,21 +1282,12 @@ function createEngine(ENV) {
     // and the gate in updatePhase.
     let formWireFine = false;
     // A figure with bare junctions (GRAPH_FIGURES.junctions): its shape entry
-    // while held, the neuron on each cell slot, and the clock the junctions
-    // float on — advanced like pulsePhase, so junctions and cells breathe at
-    // the same rate and a wire between the two never visibly stretches.
-    let formJunctionShape = null, formSlotNeuron = null, junctionClock = 0;
+    // while held, and the neuron on each cell slot.
+    let formJunctionShape = null, formSlotNeuron = null;
     let junctionPos = null;   // per-frame scratch: every vertex's screen x, y (placeJunctions)
     let junctionOff = null;   // per-frame scratch: each cell's offset from its target
     let junctionsPlaced = false;
     const routeScratch = { x: 0, y: 0 };
-    // The surface wave a junction figure floats on, in figure space, unit
-    // amplitude. Same clock multiples as a formed cell's orbit, plus a phase
-    // that travels across the figure.
-    const junctionWaveX = (x, y) =>
-        Math.sin(junctionClock * 0.35 + (x * 1.3 + y * 0.8) * CFG.JUNCTION_WAVE);
-    const junctionWaveY = (x, y) =>
-        Math.cos(junctionClock * 0.27 + (x * 0.7 - y * 1.2) * CFG.JUNCTION_WAVE);
     const WIRE_FINE_LEN2 = CFG.WIRE_FINE_LEN * CFG.WIRE_FINE_LEN;
     // Lane offset the current figure is assembling in. The drawn shell and
     // the neurons inside it both read this, so they can never separate.
@@ -1898,7 +1890,7 @@ function createEngine(ENV) {
                       // wires take its colour and its presence.
                       kind: figureKind(name),
                       wireAlpha: def.wireAlpha, wireWidth: def.wireWidth,
-                      sigSpawn: def.sigSpawn };
+                      sigSpawn: def.sigSpawn, sigMax: def.sigMax };
             if (shape.junctions) {
                 // Junction positions, placed exactly as the cells are, and
                 // EVERY edge of the figure, sorted into one bucket per depth
@@ -2102,6 +2094,7 @@ function createEngine(ENV) {
                 } else {
                     n.formNeurite = 1;
                 }
+                n.formAxon = shape.junctions ? 1 - formAmount : 1;
                 const tx = tgt.x + n.laneX;   // figure assembles inside the lane
                 // Orbit the target rather than sitting on it. pulsePhase is
                 // already seeded per neuron and advanced with dt, so two
@@ -2109,24 +2102,28 @@ function createEngine(ENV) {
                 // independent wander without another field or another clock.
                 const amp = CFG.FORM_FLOAT * k;
                 if (shape.junctions) {
-                    // On a junction figure a cell is one vertex of a mesh: it
-                    // rides the surface wave, plus its own orbit. The bare
-                    // vertices follow the cells (junctionSkin), so neither
-                    // stretches the mesh into kinks.
-                    const o = CFG.JUNCTION_ORBIT;
-                    n.wx = fx + (tx - fx) * k + (junctionWaveX(tgt.x, tgt.y)
-                        + Math.sin(n.pulsePhase * 0.35) * o) * amp;
-                    n.wy = fy + (tgt.y - fy) * k + (junctionWaveY(tgt.x, tgt.y)
-                        + Math.cos(n.pulsePhase * 0.27) * o) * amp;
+                    // On a junction figure a cell is one vertex of a solid
+                    // mesh, so it sits ON its vertex: no float, no orbit. The
+                    // bare vertices are skinned to the cells (junctionSkin),
+                    // so they fly in with them and then hold still too.
+                    // formAmount eases toward 1 and never quite gets there,
+                    // and the remainder is a pull toward the cell's DRIFTING
+                    // physics position, hundreds of px away: at 0.99 that is
+                    // a few px of creep. kj reaches exactly 1 at 0.97.
+                    const kj = Math.min(1, k * 1.03);
+                    n.wx = fx + (tx - fx) * kj;
+                    n.wy = fy + (tgt.y - fy) * kj;
+                    n.wz = fz + (tgt.z - fz) * kj;
                 } else {
                     n.wx = fx + (tx - fx) * k + Math.sin(n.pulsePhase * 0.35) * amp;
                     n.wy = fy + (tgt.y - fy) * k + Math.cos(n.pulsePhase * 0.27) * amp;
+                    n.wz = fz + (tgt.z - fz) * k;
                 }
-                n.wz = fz + (tgt.z - fz) * k;
             } else {
                 n.wx = fx; n.wy = fy; n.wz = fz;
                 n.formShrink = formShrink;
                 n.formNeurite = 1;
+                n.formAxon = 1;
             }
         }
 
@@ -2193,7 +2190,6 @@ function createEngine(ENV) {
     // ── Update Neurons ──
     function updateNeurons(dt) {
         const halfW = W / 2 + 100, halfH = H / 2 + 100, halfD = CFG.DEPTH_RANGE / 2;
-        junctionClock += 0.02 * dt;
         for (const n of neurons) {
             n.x += n.vx * dt; n.y += n.vy * dt; n.z += n.vz * dt;
             n.pulsePhase += 0.02 * dt;
@@ -3112,7 +3108,12 @@ function createEngine(ENV) {
         }
 
         // ── Axon (single long curved line + terminal bulb) ──
-        if (n.axon && (n.formNeurite ?? 1) > 0.06) {
+        // A junction figure fades its axons out as it forms (n.formAxon): an
+        // axon runs off in whatever direction it was dealt, so on a mesh its
+        // terminal bulbs landed between the wires as loose dots — the "slop"
+        // the owner pointed at. The dendrites stay; they are the cell.
+        const axonA = alpha * (n.formAxon ?? 1);
+        if (n.axon && (n.formNeurite ?? 1) > 0.06 && axonA > 0.01) {
             const a = n.axon;
             const len = a.length * ps * pulse * (n.formShrink ?? formShrink) * (n.formNeurite ?? 1);
             const cosA = Math.cos(a.angle), sinA = Math.sin(a.angle);
@@ -3129,12 +3130,12 @@ function createEngine(ENV) {
                 const halfW = Math.max(0.4, a.width * ps * 0.9);
                 const stubX = endX - cosA * len * 0.06;
                 const stubY = endY - sinA * len * 0.06;
-                ctx.fillStyle = rgba(n.color, alpha * 0.55);
+                ctx.fillStyle = rgba(n.color, axonA * 0.55);
                 ctx.beginPath();
                 traceTaperedNeurite(sx, sy, cpX, cpY, stubX, stubY, perpX, perpY, halfW);
                 ctx.fill();
             } else {
-                ctx.strokeStyle = rgba(n.color, alpha * 0.55);
+                ctx.strokeStyle = rgba(n.color, axonA * 0.55);
                 ctx.lineWidth = Math.max(0.5, a.width * ps);
                 ctx.beginPath();
                 ctx.moveTo(sx, sy);
@@ -3144,14 +3145,14 @@ function createEngine(ENV) {
 
             // Terminal bulb (synaptic bouton)
             const bulbR = Math.max(0.6, a.terminalR * ps);
-            ctx.fillStyle = rgba(CFG.COLOR_BIO_GLOW, alpha * 0.85);
+            ctx.fillStyle = rgba(CFG.COLOR_BIO_GLOW, axonA * 0.85);
             ctx.beginPath();
             ctx.arc(endX, endY, bulbR, 0, Math.PI * 2);
             ctx.fill();
 
             // Optional: tiny axon-terminal branches (skipped on degraded perf).
             if (perfLevel === 1 && a.terminals > 0) {
-                ctx.strokeStyle = rgba(n.color, alpha * 0.45);
+                ctx.strokeStyle = rgba(n.color, axonA * 0.45);
                 ctx.lineWidth = Math.max(0.3, a.width * ps * 0.6);
                 for (let i = 0; i < a.terminals; i++) {
                     const spread = (i - (a.terminals - 1) / 2) * 0.6;
@@ -3169,7 +3170,7 @@ function createEngine(ENV) {
                     ctx.stroke();
                     ctx.beginPath();
                     ctx.arc(tx, ty, bulbR * 0.6, 0, Math.PI * 2);
-                    ctx.fillStyle = rgba(CFG.COLOR_BIO_GLOW, alpha * 0.7);
+                    ctx.fillStyle = rgba(CFG.COLOR_BIO_GLOW, axonA * 0.7);
                     ctx.fill();
                 }
             }
