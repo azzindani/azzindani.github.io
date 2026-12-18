@@ -1928,12 +1928,9 @@ function setupLandingScroll() {
     // is a burst of events with no gap over WHEEL_GAP_MS between them, and it
     // ends early if the direction reverses.
     //
-    // Two ways a gesture earns a SECOND page, both deliberate input: a mouse
-    // wheel still spinning once the glide is most of the way there (its notches
-    // stay as big as the burst's biggest), or a reversal, which turns at once
-    // and carries the glide's speed through the turn rather than stopping dead.
-    // A momentum tail decays well under the burst's peak inside a glide's
-    // length, so it never qualifies.
+    // A gesture earns a second page only from new intent — a reversal, a new
+    // swipe, or a wheel still being spun; see onWheel. A momentum tail never
+    // qualifies, however long or strong it is.
     //
     // Phones keep native snap (see above), and reduced motion keeps native
     // scrolling with no paging at all. A pinch-zoom (ctrlKey), a horizontal
@@ -1941,7 +1938,9 @@ function setupLandingScroll() {
     // are all left to the browser.
     const WHEEL_GAP_MS = 200;       // a pause this long ends a gesture
     const WHEEL_MIN_PX = 6;         // ...and this much delta starts one
-    const WHEEL_CHAIN_AT = 0.62;    // a spinning wheel may turn again past here
+    const WHEEL_CHAIN_AT = 0.85;    // a spinning wheel may turn again past here
+    const WHEEL_NOTCH_PX = 50;      // the smallest delta read as a wheel notch
+    const WHEEL_REVERSE_PX = 16;    // this much against a gesture reverses it
     const TALL_STEP = 0.82;         // inside a tall stage, page by this much of a screen
 
     // The stops a page turn may land on: every settle stop, plus stepping
@@ -2017,7 +2016,33 @@ function setupLandingScroll() {
         return false;
     };
 
-    let wAt = 0, wDir = 0, wAcc = 0, wPeak = 0, wTurned = false;
+    // Gesture state. `hist` is the recent sizes in this gesture; `decayed`
+    // turns true once they have fallen well under the peak (momentum), and
+    // only after that can a RISE mean a new swipe.
+    let wAt = 0, wDir = 0, wAcc = 0, wPeak = 0, wTurned = false, wDecayed = false, wBack = 0;
+    let wHist = [];
+    const mean = (arr, from, to) => {
+        let t = 0;
+        for (let i = from; i < to; i++) t += arr[i];
+        return t / Math.max(1, to - from);
+    };
+    // A wheel sends NOTCHES: every delta the same size, or a whole multiple of
+    // it when the browser coalesces two (100, 100, 200, 100). A trackpad's
+    // momentum changes size on every event, however slowly it decays — and a
+    // hard flick stays notch-sized for a second, so size alone (the first
+    // version of the spin rule) read it as a spinning wheel and turned up to
+    // six pages for one swipe.
+    // EXACT multiples, over six deltas: a slowly decaying tail measured four
+    // consecutive deltas inside 1.5% of each other (67.1, 67.2, 67.2, 66.9).
+    const notches = (arr) => {
+        const last = arr.slice(-6);
+        const base = Math.min(...last);
+        if (last.length < 6 || base < WHEEL_NOTCH_PX) return false;
+        return last.every(v => { const r = v / base; return Math.abs(r - Math.round(r)) <= 0.002; });
+    };
+    const startGesture = (d) => {
+        wDir = d; wAcc = 0; wPeak = 0; wTurned = false; wDecayed = false; wBack = 0; wHist = [];
+    };
     const onWheel = (e) => {
         if (e.ctrlKey || pagingOff()) { cancelSettle(); return; }
         const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
@@ -2028,20 +2053,61 @@ function setupLandingScroll() {
         e.preventDefault();
 
         const now = performance.now();
-        const fresh = now - wAt > WHEEL_GAP_MS || d !== wDir;
-        wAt = now;
-        if (fresh) { wDir = d; wAcc = 0; wPeak = 0; wTurned = false; }
-        wPeak = Math.max(wPeak, a);
+        // Gaps by the event's own timestamp: events queued behind a busy main
+        // thread keep their real spacing instead of arriving as one late gap
+        // that reads as the start of a new gesture.
+        const at = e.timeStamp > 0 ? e.timeStamp : now;
+        const gap = at - wAt;
+        wAt = at;
+        const lastA = wHist.length ? wHist[wHist.length - 1] : 0;
+        if (gap > WHEEL_GAP_MS) {
+            // ...and a short gap in a tail that is still decaying, resumed at
+            // no more than its last size, is the same momentum, not a swipe.
+            const resumed = gap < WHEEL_GAP_MS * 3 && d === wDir && wDecayed && a <= lastA * 1.15;
+            if (!resumed) startGesture(d);
+        } else if (d !== wDir) {
+            // Against the gesture. A trackpad's momentum tail throws the odd
+            // 1px delta the wrong way; read as a reversal, it restarted the
+            // gesture and the momentum after it turned the page AGAIN — four
+            // pages for one flick. It reverses only once it adds up to real
+            // movement.
+            wBack += a;
+            if (wBack < WHEEL_REVERSE_PX) return;
+            startGesture(d);
+            wAcc = wBack;
+        } else wBack = 0;
+
+        wHist.push(a);
+        if (wHist.length > 24) wHist.shift();
         if (!wTurned) {
+            wPeak = Math.max(wPeak, a);
             wAcc += a;
             if (wAcc >= WHEEL_MIN_PX) wTurned = turnPage(d) || true;
             return;
         }
-        // Already turned in this gesture: only a wheel still spinning at full
-        // size, once the glide is most of the way there, turns again.
+        if (a < wPeak * 0.6) wDecayed = true;
+        wPeak = Math.max(wPeak, a);
+        const n = wHist.length;
+        if (n < 9) return;
+        const recent = mean(wHist, n - 3, n), before = mean(wHist, n - 9, n - 3);
+
+        // A second page needs new intent; how big the deltas still are proves
+        // nothing. This used to turn again on any delta still 70% of the peak
+        // once the glide was 62% done — and a real trackpad's momentum is that
+        // strong at that point, so a flick turned two pages and a long swipe
+        // five. Two kinds of input qualify:
+        //  - A NEW SWIPE: after the gesture has decayed, the sizes RISE again.
+        //    Momentum only ever falls, so a rise is a finger. It turns at once,
+        //    chained from the glide in flight.
+        //  - A SPINNING WHEEL: a run of notches (above), once the glide is
+        //    nearly there.
         const g = glide;
-        const far = !g || (now - g.t0) / g.ms >= WHEEL_CHAIN_AT;
-        if (far && a >= wPeak * 0.7 && a >= 20) turnPage(d);
+        const swipe = wDecayed && recent > before * 1.3 && a >= wPeak * 0.4;
+        const spin = notches(wHist) && (!g || (now - g.t0) / g.ms >= WHEEL_CHAIN_AT);
+        if (swipe || spin) {
+            turnPage(d);
+            wPeak = a; wDecayed = false; wHist = [];
+        }
     };
 
     const PAGE_KEYS = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 };

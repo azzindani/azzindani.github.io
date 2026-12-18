@@ -1349,12 +1349,35 @@ listener cancels it and starts one glide straight to the next stop:
 
 - **A gesture is a burst** of wheel events with no gap over `WHEEL_GAP_MS`
   (200), and it turns ONE page once `WHEEL_MIN_PX` (6) has arrived. The rest of
-  it is absorbed — that is what stops a trackpad's momentum tail turning three
+  it is absorbed — that is what stops a trackpad's momentum tail turning more
   pages for one swipe.
-- **A gesture earns a second page two ways, both deliberate.** A reversal turns
-  at once. A wheel still spinning at full size once the glide is
-  `WHEEL_CHAIN_AT` (0.62) of the way there turns again — notches stay as big as
-  the burst's biggest, while a momentum tail has decayed far below it by then.
+- **A second page needs NEW INTENT; the size of the deltas proves nothing.**
+  The first version turned again on any delta still 70% of the gesture's peak
+  once the glide was 62% done, tested against synthetic momentum that decayed
+  0.93 per event. A real trackpad's decays far slower (0.97-0.985), is still
+  that strong at that point, and the owner saw a swipe skip two sections on
+  the live site. Measured with realistic traces from stage 2: a flick turned 2
+  pages, a long fast swipe 5-6, and a flick with one 1px blip the wrong way 4.
+  Only three things turn again now:
+  - **a reversal** — but only once `WHEEL_REVERSE_PX` (16) has gone the other
+    way. A momentum tail throws the odd 1px delta backwards; read as a
+    reversal it restarted the gesture, and the momentum after it turned the
+    page again;
+  - **a new swipe** — the deltas RISE by 30% after the gesture has decayed
+    below 60% of its peak. Momentum only ever falls, so a rise is a finger;
+  - **a spinning wheel** — the last six deltas are EXACT multiples of one
+    notch of at least `WHEEL_NOTCH_PX` (50), once the glide is
+    `WHEEL_CHAIN_AT` (0.85) done. Size alone failed: a hard flick stays
+    notch-sized for a second, and a 1.5% tolerance failed too, because a
+    slowly decaying tail measured four deltas in a row at 67.1, 67.2, 67.2,
+    66.9.
+- **Gaps are measured by `e.timeStamp`**, so wheel events queued behind a busy
+  main thread keep their real spacing; and a gap that resumes a decaying tail
+  at no more than its last size is the same momentum, not a new gesture.
+- **Test it with realistic traces.** `tests/e2e` drives a hard flick (peak 120,
+  decay 0.975, two blips the wrong way). Verified ten times each across a
+  quick flick, a jittered flick, slow, long, hard-slow (0.985) and hard-fast
+  flicks, a blip, two separate swipes (2 pages), a notch and a 16-notch spin.
 - **A turn counts from where a glide in flight is GOING**, so a chained turn
   goes one stop further rather than back to the one it is passing; a reversal
   counts from where the page is.

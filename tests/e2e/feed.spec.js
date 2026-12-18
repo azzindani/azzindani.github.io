@@ -345,16 +345,21 @@ const stageOffset = (page, i) => page.evaluate((i) => {
     return Math.round(r.top + r.height / 2 - innerHeight / 2);
 }, i);
 
-test('a trackpad swipe turns exactly one page, momentum and all', async ({ page }) => {
+test('a hard trackpad flick turns exactly one page, momentum and all', async ({ page }) => {
     // The wheel turns the page rather than scrolling it, and the rest of the
-    // gesture is absorbed: forty decaying deltas is one swipe, not three pages.
+    // gesture is absorbed. The momentum here is deliberately as slow to decay
+    // as a real trackpad's, and carries two 1px deltas the wrong way: the first
+    // version of this test decayed fast and passed while a real flick turned
+    // two pages and a blip turned four.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await expect(page.locator('.lp-hero')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(500);
     await page.mouse.move(720, 450);
-    let d = 14;
-    for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, d); d *= 0.93; await page.waitForTimeout(16); }
+    const deltas = [10, 30, 60, 90, 110, 120];
+    for (let v = 120 * 0.975; v > 0.6; v *= 0.975) deltas.push(+v.toFixed(2));
+    deltas.splice(30, 0, -1); deltas.splice(70, 0, -1);
+    for (const d of deltas) { await page.mouse.wheel(0, d); await page.waitForTimeout(16); }
     await page.waitForTimeout(1200);
     expect(Math.abs(await stageOffset(page, 1))).toBeLessThan(3);
 });
