@@ -285,6 +285,13 @@ function createEngine(ENV) {
         // so every vertex of a curve moves with its neighbours and the
         // curve bends rather than kinks. Radians per px of figure space.
         JUNCTION_WAVE: 0.009,
+        // ...and on top of it each cell keeps its own orbit, as the cells of
+        // every other figure do, at this fraction of FORM_FLOAT. The bare
+        // vertices are skinned to the cells (junctionSkin), so the orbit bends
+        // the surface smoothly around each cell rather than pulling one point
+        // out of a line. Without it the whole figure moved as one rigid sheet
+        // and read as a still drawing.
+        JUNCTION_ORBIT: 0.8,
         // Both graph figures are centred low rather than on H/2: at the height
         // they fill, a figure centred in the viewport puts its crown under the
         // navbar.
@@ -931,6 +938,12 @@ function createEngine(ENV) {
             scale: 0.75,
             // The FRONT wire's weight, as on the face; depth thins it back.
             wireAlpha: 1.15, wireWidth: 1.6,
+            // Signal traffic. Signals run cell to cell along the mesh
+            // (junctionLinks), and the arm is drawn smaller than the face so
+            // it gets fewer cells and so fewer routes: ~90 against the old
+            // frame's 168 edges. At the ambient rate that left it nearly
+            // silent; at 1.6 it runs as many live signals as the old arm.
+            sigSpawn: 1.6,
         },
         headGraph: {
             kind: 'bio',
@@ -951,6 +964,8 @@ function createEngine(ENV) {
             // (JUNCTION_WIDTH_BACK, JUNCTION_ALPHA_BACK), so the near cheek
             // is drawn at ~2px and the far side at a hairline.
             wireAlpha: 1.15, wireWidth: 1.6,
+            // No signal multiplier: ~250 mesh routes at the ambient rate run
+            // as many live signals as the old 89-node face did.
         },
     };
 
@@ -1270,7 +1285,10 @@ function createEngine(ENV) {
     // float on — advanced like pulsePhase, so junctions and cells breathe at
     // the same rate and a wire between the two never visibly stretches.
     let formJunctionShape = null, formSlotNeuron = null, junctionClock = 0;
-    let junctionPos = null;   // per-frame scratch, drawJunctionWires
+    let junctionPos = null;   // per-frame scratch: every vertex's screen x, y (placeJunctions)
+    let junctionOff = null;   // per-frame scratch: each cell's offset from its target
+    let junctionsPlaced = false;
+    const routeScratch = { x: 0, y: 0 };
     // The surface wave a junction figure floats on, in figure space, unit
     // amplitude. Same clock multiples as a formed cell's orbit, plus a phase
     // that travels across the figure.
@@ -1737,6 +1755,114 @@ function createEngine(ENV) {
     // Head figures place their neurons *inside* the brain, not along an
     // outline, so a slot going unfilled costs nothing — the shell is drawn
     // separately and is never made of neurons.
+    // ── Junction figures: signal routes and skinning ──
+    //
+    // A junction figure has ~5x more vertices than cells, so almost none of
+    // its edges join two cells: the arm has 40 such edges against the 168
+    // its old frame had, and the face 98. Signals only ever ran cell to cell,
+    // so on these figures they all but stopped — and with them the firing
+    // that makes a figure read as alive.
+    //
+    // LINKS route signals along the mesh instead. Every vertex is claimed by
+    // its nearest cell, measured along the mesh (Dijkstra from all cells at
+    // once, never passing through another cell); wherever an edge joins two
+    // cells' territories, those two cells are neighbours, and the route
+    // between them is the shortest path through that edge. A signal then
+    // runs that route over the drawn lines and fires the cell at the end.
+    // Edges at the back cost three times their length, so routes keep to
+    // the side that is seen.
+    function junctionLinks(shape, nc, at, len) {
+        const N = nc + shape.junctions.length;
+        const adj = Array.from({ length: N }, () => []);
+        shape.edges.forEach(([a, b], i) => {
+            const w = len(a, b) * (shape.depth && shape.depth[i] === 0 ? 3 : 1);
+            adj[a].push(b, w); adj[b].push(a, w);
+        });
+        const dist = new Float64Array(N).fill(Infinity);
+        const owner = new Int32Array(N).fill(-1), prev = new Int32Array(N).fill(-1);
+        const done = new Uint8Array(N);
+        for (let c = 0; c < nc; c++) { dist[c] = 0; owner[c] = c; }
+        // O(N^2) Dijkstra: ~540 vertices, once per resize.
+        for (;;) {
+            let u = -1, best = Infinity;
+            for (let v = 0; v < N; v++) if (!done[v] && dist[v] < best) { best = dist[v]; u = v; }
+            if (u < 0) break;
+            done[u] = 1;
+            const nb = adj[u];
+            for (let k = 0; k < nb.length; k += 2) {
+                const v = nb[k];
+                if (v < nc || done[v]) continue;          // cells are sources, never passed through
+                const d = dist[u] + nb[k + 1];
+                if (d < dist[v]) { dist[v] = d; owner[v] = owner[u]; prev[v] = u; }
+            }
+        }
+        const trace = (v) => { const out = []; for (; v >= 0; v = prev[v]) out.push(v); return out; };
+        const best = new Map();
+        shape.edges.forEach(([a, b], i) => {
+            const oa = owner[a], ob = owner[b];
+            if (oa < 0 || ob < 0 || oa === ob) return;
+            const key = oa < ob ? oa * 4096 + ob : ob * 4096 + oa;
+            const cost = dist[a] + dist[b] + len(a, b) * (shape.depth && shape.depth[i] === 0 ? 3 : 1);
+            const cur = best.get(key);
+            if (!cur || cost < cur.cost) best.set(key, { cost, a, b });
+        });
+        const linkEdges = [], linkPaths = [], linkPathsRev = [];
+        for (const { a, b } of best.values()) {
+            const path = trace(a).reverse().concat(trace(b));
+            linkEdges.push([path[0], path[path.length - 1]]);
+            linkPaths.push(path);
+            linkPathsRev.push(path.slice().reverse());
+        }
+        // The routes ride on the edge list itself, so whatever wires from
+        // these edges reads the routes that belong to them.
+        linkEdges.paths = linkPaths;
+        linkEdges.pathsRev = linkPathsRev;
+        return { linkEdges };
+    }
+
+    // SKIN: every bare vertex rides the SKIN_K cells nearest it, so the mesh
+    // moves with its neurons rather than being pinned while they move. Held,
+    // each cell's own orbit bends the surface around it; assembling, a vertex
+    // is carried in from wherever its cells are, so the figure flies together
+    // in pieces with them instead of fading in on the spot (the stretched-wire
+    // limit drops the seams between the pieces until they meet).
+    //
+    // The weights are 1 / (d^2 + s^2), s the mean distance from a vertex to
+    // its nearest cell. Plain inverse-square with three cells kinked the
+    // face's profile: two neighbouring vertices with different nearest cells
+    // followed different orbits, and the line between them broke. Softened by
+    // the cell spacing and spread over four, the surface bends instead.
+    const SKIN_K = 4;
+    function junctionSkin(entry, nc) {
+        const J = entry.junctions, P = entry.pts, K = SKIN_K;
+        const skinCell = new Int32Array(J.length * K).fill(-1);
+        const skinW = new Float32Array(J.length * K);
+        const near = Array.from({ length: J.length }, () => []);
+        let spacing = 0;
+        for (let k = 0; k < J.length; k++) {
+            const q = J[k], nk = near[k];
+            for (let c = 0; c < nc; c++) {
+                const d = (P[c].x - q.x) ** 2 + (P[c].y - q.y) ** 2;
+                if (nk.length < K || d < nk[nk.length - 1][0]) {
+                    nk.push([d, c]); nk.sort((x, y) => x[0] - y[0]);
+                    if (nk.length > K) nk.pop();
+                }
+            }
+            if (nk.length) spacing += Math.sqrt(nk[0][0]);
+        }
+        const s2 = (spacing / Math.max(1, J.length)) ** 2 + 1;
+        for (let k = 0; k < J.length; k++) {
+            const nk = near[k];
+            let sum = 0;
+            for (const [d] of nk) sum += 1 / (d + s2);
+            nk.forEach(([d, c], m) => {
+                skinCell[k * K + m] = c;
+                skinW[k * K + m] = (1 / (d + s2)) / sum;
+            });
+        }
+        return { skinCell, skinW };
+    }
+
     function getShapePoints(name, count) {
         if (!name) return null;
         const key = name + ':' + (count || 0);
@@ -1771,7 +1897,8 @@ function createEngine(ENV) {
                       // Which half the figure is made of: a junction figure's
                       // wires take its colour and its presence.
                       kind: figureKind(name),
-                      wireAlpha: def.wireAlpha, wireWidth: def.wireWidth };
+                      wireAlpha: def.wireAlpha, wireWidth: def.wireWidth,
+                      sigSpawn: def.sigSpawn };
             if (shape.junctions) {
                 // Junction positions, placed exactly as the cells are, and
                 // EVERY edge of the figure, sorted into one bucket per depth
@@ -1782,16 +1909,18 @@ function createEngine(ENV) {
                 entry.junctions = shape.junctions.map(q => ({ x: q.x + dx, y: q.y + dy }));
                 entry.jBuckets = Array.from({ length: 10 }, () => []);
                 // Each edge carries the squared length past which it counts as
-                // STRETCHED (see drawJunctionWires) — only an edge with a cell
-                // at one end can stretch; between bare vertices it is Infinity.
+                // STRETCHED (see drawJunctionWires). Every vertex moves with
+                // the cells now (see junctionSkin below), so any edge can.
                 const at = (v) => v < nc ? entry.pts[v] : entry.junctions[v - nc];
+                const len = (a, b) => { const pa = at(a), pb = at(b);
+                    return Math.hypot(pb.x - pa.x, pb.y - pa.y); };
                 shape.edges.forEach(([a, b], i) => {
-                    const pa = at(a), pb = at(b);
-                    const rest = Math.hypot(pb.x - pa.x, pb.y - pa.y);
-                    const lim = a < nc || b < nc ? (2 * rest + 12) ** 2 : Infinity;
+                    const lim = (2 * len(a, b) + 12) ** 2;
                     entry.jBuckets[shape.depth ? shape.depth[i] : 9].push([a, b, lim]);
                 });
                 entry.cellCount = nc;
+                Object.assign(entry, junctionLinks(shape, nc, at, len),
+                    junctionSkin(entry, nc));
                 // A wire's width is authored for the figure at JUNCTION_REF_H.
                 // Drawn smaller (a phone draws the face at a third of that) the
                 // same stroke fills the eye rings and lips in solid, so it
@@ -1926,7 +2055,10 @@ function createEngine(ENV) {
         // connections, signals) reads these rather than the raw x/y/z, so the
         // wiring follows what is actually on screen.
         const shape = formAmount > 0.001 ? getShapePoints(formShapeName, formMemberCount) : null;
-        formEdges = (shape && shape.edges && formAmount > 0.35) ? shape.edges : null;
+        // A junction figure wires its cells by their mesh routes (linkEdges),
+        // not by its raw edges, almost none of which join two cells.
+        formEdges = (shape && shape.edges && formAmount > 0.35)
+            ? (shape.linkEdges || shape.edges) : null;
         formDirected = !!(formEdges && shape.directed);
         const mix = (v) => 1 + ((v || 1) - 1) * formAmount;
         sigSpeedMul = shape ? mix(shape.sigSpeed) : 1;
@@ -1977,12 +2109,15 @@ function createEngine(ENV) {
                 // independent wander without another field or another clock.
                 const amp = CFG.FORM_FLOAT * k;
                 if (shape.junctions) {
-                    // On a junction figure a cell is one vertex of a
-                    // mesh, so it rides the same surface wave as the bare
-                    // vertices beside it (junctionWave) or its wires would
-                    // stretch and kink against theirs.
-                    n.wx = fx + (tx - fx) * k + junctionWaveX(tgt.x, tgt.y) * amp;
-                    n.wy = fy + (tgt.y - fy) * k + junctionWaveY(tgt.x, tgt.y) * amp;
+                    // On a junction figure a cell is one vertex of a mesh: it
+                    // rides the surface wave, plus its own orbit. The bare
+                    // vertices follow the cells (junctionSkin), so neither
+                    // stretches the mesh into kinks.
+                    const o = CFG.JUNCTION_ORBIT;
+                    n.wx = fx + (tx - fx) * k + (junctionWaveX(tgt.x, tgt.y)
+                        + Math.sin(n.pulsePhase * 0.35) * o) * amp;
+                    n.wy = fy + (tgt.y - fy) * k + (junctionWaveY(tgt.x, tgt.y)
+                        + Math.cos(n.pulsePhase * 0.27) * o) * amp;
                 } else {
                     n.wx = fx + (tx - fx) * k + Math.sin(n.pulsePhase * 0.35) * amp;
                     n.wy = fy + (tgt.y - fy) * k + Math.cos(n.pulsePhase * 0.27) * amp;
@@ -2100,17 +2235,23 @@ function createEngine(ENV) {
                 if (neurons[i].formIdx >= 0) slot.set(neurons[i].formIdx, i);
             }
             formSlotNeuron = slot;
-            for (const [from, to] of formEdges) {
+            // A junction figure's links carry the mesh route between their
+            // two cells (junctionLinks), which signals and the lit wire follow.
+            const paths = formEdges.paths;
+            for (let e = 0; e < formEdges.length; e++) {
+                const from = formEdges[e][0], to = formEdges[e][1];
                 const i = slot.get(from), j = slot.get(to);
                 if (i === undefined || j === undefined) continue;
                 const a = neurons[i], b = neurons[j];
                 const dx = a.wx - b.wx, dy = a.wy - b.wy, dz = a.wz - b.wz;
-                connections.push({
+                const conn = {
                     i, j,
                     dist: Math.sqrt(dx * dx + dy * dy + dz * dz),
                     type: _connTypeOf(a, b),
                     structured: true,
-                });
+                };
+                if (paths) { conn.path = paths[e]; conn.pathRev = formEdges.pathsRev[e]; }
+                connections.push(conn);
             }
             // The ghost field still wires. This branch replaces proximity
             // wiring wholesale, so without a pass of its own the receding half
@@ -2243,7 +2384,7 @@ function createEngine(ENV) {
 
             // Record trail point (current 3D pos)
             const a = neurons[sig.fromIdx], b = neurons[sig.toIdx];
-            if (a && b) {
+            if (a && b && !sig.path) {           // a route's trail is screen-space, kept by the draw
                 const t = sig.progress;
                 sig.trail.push({
                     x: a.wx + (b.wx - a.wx) * t,
@@ -2266,13 +2407,15 @@ function createEngine(ENV) {
                     );
                     if (candidates.length > 0) {
                         const pick = candidates[Math.floor(Math.random() * candidates.length)];
-                        const fromI = pick.i === targetIdx ? pick.i : pick.j;
-                        const toI = pick.i === targetIdx ? pick.j : pick.i;
+                        const fwd = pick.i === targetIdx;
+                        const fromI = fwd ? pick.i : pick.j;
+                        const toI = fwd ? pick.j : pick.i;
                         signals.push({
                             fromIdx: fromI, toIdx: toI,
                             progress: 0, speed: CFG.SIGNAL_SPEED * rand(0.8, 1.2),
                             type: targetKind,
                             trail: [],
+                            path: pick.path ? (fwd ? pick.path : pick.pathRev) : null,
                         });
                     }
                 }
@@ -2304,6 +2447,8 @@ function createEngine(ENV) {
                         speed: CFG.SIGNAL_SPEED * sigSpeedMul * rand(0.7, 1.3),
                         type: conn.type,
                         trail: [],   // 3D positions of recent points (for afterglow)
+                        // A junction route, oriented the way this signal runs.
+                        path: conn.path ? (dir ? conn.path : conn.pathRev) : null,
                     });
                     if (signals.length >= sigCap) break;
                 }
@@ -2382,12 +2527,87 @@ function createEngine(ENV) {
         ctx.stroke();
     }
 
+    // Screen position of every vertex of the held junction figure, once per
+    // frame, into junctionPos: cells where their neurons are drawn, bare
+    // vertices skinned to their nearest cells (junctionSkin) — the
+    // vertex's own target plus the blend of how far those cells sit from
+    // theirs. A cell slot with no neuron is NaN and draws nothing.
+    function placeJunctions() {
+        const shape = formJunctionShape;
+        if (!shape || !formSlotNeuron) return false;
+        const nc = shape.cellCount, J = shape.junctions, P = shape.pts;
+        const n2 = (nc + J.length) * 2;
+        if (!junctionPos || junctionPos.length < n2) junctionPos = new Float32Array(n2);
+        if (!junctionOff || junctionOff.length < nc * 2) junctionOff = new Float32Array(nc * 2);
+        const vp = junctionPos, off = junctionOff;
+        const cx = W / 2 + formLaneX, cy = H / 2;
+        for (let c = 0; c < nc; c++) {
+            const i = formSlotNeuron.get(c);
+            if (i === undefined) {
+                vp[2 * c] = vp[2 * c + 1] = NaN;
+                off[2 * c] = off[2 * c + 1] = 0;
+                continue;
+            }
+            vp[2 * c] = projSx[i]; vp[2 * c + 1] = projSy[i];
+            off[2 * c] = projSx[i] - (P[c].x + cx);
+            off[2 * c + 1] = projSy[i] - (P[c].y + cy);
+        }
+        const sc = shape.skinCell, sw = shape.skinW;
+        for (let k = 0; k < J.length; k++) {
+            let ox = 0, oy = 0;
+            for (let m = 0; m < SKIN_K; m++) {
+                const c = sc[SKIN_K * k + m];
+                if (c < 0) continue;
+                ox += off[2 * c] * sw[SKIN_K * k + m];
+                oy += off[2 * c + 1] * sw[SKIN_K * k + m];
+            }
+            vp[2 * (nc + k)] = J[k].x + cx + ox;
+            vp[2 * (nc + k) + 1] = J[k].y + cy + oy;
+        }
+        return true;
+    }
+
+    // A point a fraction t of the way along a junction route, by length, on
+    // the vertices as placed this frame. Into `out`; false if a vertex of the
+    // route has nowhere to be.
+    function routePoint(path, t, out) {
+        const vp = junctionPos;
+        let total = 0;
+        for (let k = 1; k < path.length; k++) {
+            const a = path[k - 1], b = path[k];
+            total += Math.hypot(vp[2 * b] - vp[2 * a], vp[2 * b + 1] - vp[2 * a + 1]);
+        }
+        if (!(total >= 0)) return false;                  // NaN
+        let want = t * total;
+        for (let k = 1; k < path.length; k++) {
+            const a = path[k - 1], b = path[k];
+            const ax = vp[2 * a], ay = vp[2 * a + 1], bx = vp[2 * b], by = vp[2 * b + 1];
+            const l = Math.hypot(bx - ax, by - ay);
+            if (want <= l || k === path.length - 1) {
+                const u = l > 0 ? Math.min(1, want / l) : 0;
+                out.x = ax + (bx - ax) * u; out.y = ay + (by - ay) * u;
+                return true;
+            }
+            want -= l;
+        }
+        return false;
+    }
+
+    // Stroke a junction route as one polyline.
+    function strokeRoute(path) {
+        const vp = junctionPos;
+        ctx.beginPath();
+        ctx.moveTo(vp[2 * path[0]], vp[2 * path[0] + 1]);
+        for (let k = 1; k < path.length; k++) ctx.lineTo(vp[2 * path[k]], vp[2 * path[k] + 1]);
+        ctx.stroke();
+    }
+
     // Every wire of a junction figure (GRAPH_FIGURES.junctions). Most run to a
-    // bare vertex, with no neuron at one end or either, so they are not
-    // connections: no signal runs on them and buildConnections never sees
-    // them. The cell-to-cell ones are drawn here too, so the whole mesh takes
-    // one depth treatment; the wire loop draws those again only while a
-    // signal lights them.
+    // bare vertex, so they are not connections; signals cross them on the
+    // routes junctionLinks lays between cells, and the wire loop lights a
+    // route (strokeRoute) only while a signal is on it. Every edge is drawn
+    // here, cell-to-cell ones included, so the whole mesh takes one depth
+    // treatment.
     //
     // DEPTH: one stroke per depth digit, nearer wires wider and stronger.
     // Ten draw calls for ~1060 segments, and the depth is what turns a flat
@@ -2395,50 +2615,28 @@ function createEngine(ENV) {
     // silhouette and the far side seen through the mask fall back.
     function drawJunctionWires() {
         const shape = formJunctionShape;
-        if (!shape || !formSlotNeuron) return;
+        if (!shape || !junctionsPlaced) return;
         const t = Math.min(1, Math.max(0, (formAmount - 0.35) / 0.5));
         const fade = t * t * (3 - 2 * t);
         const ai = shape.kind === 'ai';
         const alpha = Math.min(0.95, CFG.WIRE_ALPHA_FORM * formWireAlpha * fade
             * (ai ? aiPresence : bioPresence) * tissueBoost);
         if (alpha < 0.02) return;
-        const nc = shape.cellCount, J = shape.junctions;
-        const amp = CFG.FORM_FLOAT * formAmount;
-        const cx = W / 2 + formLaneX, cy = H / 2;
         const width = CFG.WIRE_WIDTH_FORM * formWireWidth * shape.wireScale;
-        // Bare vertices ride the same surface wave as the formed cells. Placed
-        // once per frame, not once per edge end: ~1200 vertices against ~3300
-        // ends.
-        if (!junctionPos || junctionPos.length < J.length * 2) {
-            junctionPos = new Float32Array(J.length * 2);
-        }
-        const jp = junctionPos;
-        for (let k = 0; k < J.length; k++) {
-            const q = J[k];
-            jp[2 * k] = q.x + cx + junctionWaveX(q.x, q.y) * amp;
-            jp[2 * k + 1] = q.y + cy + junctionWaveY(q.x, q.y) * amp;
-        }
+        const vp = junctionPos;
         for (let dep = 0; dep < 10; dep++) {
             const list = shape.jBuckets[dep];
             if (!list.length) continue;
             const u = dep / 9;
             ctx.beginPath();
             for (const [a, b, lim] of list) {
-                let ax, ay, bx, by;
-                if (a < nc) {
-                    const i = formSlotNeuron.get(a);
-                    if (i === undefined) continue;
-                    ax = projSx[i]; ay = projSy[i];
-                } else { ax = jp[2 * (a - nc)]; ay = jp[2 * (a - nc) + 1]; }
-                if (b < nc) {
-                    const i = formSlotNeuron.get(b);
-                    if (i === undefined) continue;
-                    bx = projSx[i]; by = projSy[i];
-                } else { bx = jp[2 * (b - nc)]; by = jp[2 * (b - nc) + 1]; }
-                // A cell still flying in drags its wires across the screen:
-                // while the face assembles those were long streaks fanning off
-                // it. A wire waits until its cell is within twice its resting
-                // length; formed, none ever is.
+                const ax = vp[2 * a], ay = vp[2 * a + 1];
+                const bx = vp[2 * b], by = vp[2 * b + 1];
+                if (ax !== ax || bx !== bx) continue;          // NaN: a cell with no neuron
+                // A wire whose ends are pulled apart is a seam between two
+                // pieces of the figure still flying in with their cells (see
+                // junctionSkin). It waits until they meet; formed, no wire is
+                // ever stretched this far.
                 const ex = bx - ax, ey = by - ay;
                 if (ex * ex + ey * ey > lim) continue;
                 ctx.moveTo(ax, ay);
@@ -2510,6 +2708,9 @@ function createEngine(ENV) {
         }
 
         ctx.lineCap = 'round';
+        // A junction figure's vertices, placed once for everything below that
+        // reads them: its wires, its lit routes and the signals on them.
+        junctionsPlaced = placeJunctions();
         // Draw connections (wires) — visible enough to read as a network.
         for (let c = 0; c < connections.length; c++) {
             const conn = connections[c];
@@ -2591,13 +2792,16 @@ function createEngine(ENV) {
                     : conn.type === 'ai' ? CFG.COLOR_SIGNAL_AI : CFG.COLOR_SIGNAL_BIO;
                 ctx.lineWidth = baseWidth + 3 * avgScale;
                 ctx.strokeStyle = rgba(glowColor, baseAlpha * 0.35);
-                drawWirePathRaw(conn, sax, say, sbx, sby);
+                if (conn.path && junctionsPlaced) strokeRoute(conn.path);
+                else drawWirePathRaw(conn, sax, say, sbx, sby);
                 ctx.lineWidth = baseWidth;
                 ctx.strokeStyle = conn.type === 'bridge' ? rgba(CFG.COLOR_SIGNAL_BRIDGE, baseAlpha)
                     : conn.type === 'ai' ? rgba(CFG.COLOR_AI, baseAlpha)
                     : rgba(CFG.COLOR_BIO, baseAlpha);
             }
-            drawWirePathRaw(conn, sax, say, sbx, sby);
+            // A junction route is lit along the mesh it runs over.
+            if (conn.path && junctionsPlaced) strokeRoute(conn.path);
+            else drawWirePathRaw(conn, sax, say, sbx, sby);
         }
 
         drawJunctionWires();
@@ -2643,12 +2847,22 @@ function createEngine(ENV) {
             const a = neurons[sig.fromIdx], b = neurons[sig.toIdx];
             if (!a || !b) continue;
             const t = sig.progress;
-            const sx = a.wx + (b.wx - a.wx) * t;
-            const sy = a.wy + (b.wy - a.wy) * t;
-            const sz = a.wz + (b.wz - a.wz) * t;
-            const ps = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + sz);
-            const px = sx * ps + W / 2;
-            const py = sy * ps + H / 2;
+            let px, py, ps;
+            if (sig.path) {
+                // On a junction route: along the mesh, in screen space, with
+                // its trail recorded here rather than in world space.
+                if (!junctionsPlaced || !routePoint(sig.path, t, routeScratch)) continue;
+                px = routeScratch.x; py = routeScratch.y; ps = 1;
+                sig.trail.push({ x: px, y: py, screen: true });
+                if (sig.trail.length > CFG.TRAIL_LENGTH) sig.trail.shift();
+            } else {
+                const sx = a.wx + (b.wx - a.wx) * t;
+                const sy = a.wy + (b.wy - a.wy) * t;
+                const sz = a.wz + (b.wz - a.wz) * t;
+                ps = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + sz);
+                px = sx * ps + W / 2;
+                py = sy * ps + H / 2;
+            }
 
             let color, r, glowR;
             if (sig.type === 'bridge') {
@@ -2664,10 +2878,15 @@ function createEngine(ENV) {
                 const tl = sig.trail.length;
                 for (let i = 1; i < tl; i++) {
                     const t0 = sig.trail[i - 1], t1 = sig.trail[i];
-                    const ps0 = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + t0.z);
-                    const ps1 = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + t1.z);
-                    const x0 = t0.x * ps0 + W / 2, y0 = t0.y * ps0 + H / 2;
-                    const x1 = t1.x * ps1 + W / 2, y1 = t1.y * ps1 + H / 2;
+                    let x0, y0, x1, y1;
+                    if (t0.screen) {
+                        x0 = t0.x; y0 = t0.y; x1 = t1.x; y1 = t1.y;
+                    } else {
+                        const ps0 = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + t0.z);
+                        const ps1 = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + t1.z);
+                        x0 = t0.x * ps0 + W / 2; y0 = t0.y * ps0 + H / 2;
+                        x1 = t1.x * ps1 + W / 2; y1 = t1.y * ps1 + H / 2;
+                    }
                     const segAlpha = (i / tl) * 0.45 * ps;
                     ctx.strokeStyle = rgba(color, segAlpha);
                     ctx.lineWidth = (i / tl) * r * 1.4;

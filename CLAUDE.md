@@ -847,11 +847,12 @@ against ~110 bio cells, and no node budget can be raised to meet it —
   come first so a slot IS its vertex index; the rest are `junctions`.
 - `drawJunctionWires` draws EVERY edge of the figure, cell-to-cell ones
   included, so the whole mesh takes one depth treatment; the wire loop draws a
-  structured wire again only while a signal lights it.
-- **The mesh floats as one surface** (`junctionWaveX/Y`, `JUNCTION_WAVE`): a
-  slow travelling wave in figure space that cells and bare vertices both ride.
-  Per-vertex orbits, as the formed cells of other figures use, would bend
-  every row and column of the mesh into a zigzag.
+  signal's route again only while the signal is on it.
+- **Signals run along the mesh, between cells** (`junctionLinks`), and the
+  motion comes from the cells (`junctionSkin`, `JUNCTION_ORBIT`) — see
+  "Junction figures move and fire" below. Per-vertex orbits on EVERY vertex
+  would bend every row and column into a zigzag; orbits on the cells, with
+  the bare vertices skinned to them, bend the surface smoothly.
 - A junction figure's structured wires are straight (`drawWirePathRaw`), or the
   bio curve would not meet the straight junction wires beside it.
 - **Everything scales with the drawn size.** The cell COUNT follows the drawn
@@ -866,15 +867,17 @@ against ~110 bio cells, and no node budget can be raised to meet it —
   their sizes were chosen on it, so it is left alone there; on a junction
   figure the cells must come out smaller than a soma, so the outline shrinks
   too, and `scale` is 0.75 to suit.
-- Per-frame, the bare vertices are placed once into a scratch array, not once
-  per edge end; that took stage 5's p90 frame back to the baseline's.
-- **A wire waits for its cell.** Bare vertices are placed on the face from the
-  first frame, but a cell flies in from wherever it drifted, so while the face
-  assembles every wire from the mesh to a cell is stretched across the screen
-  — a fan of streaks off the face. Each bucketed edge carries a squared limit
-  (twice its resting length plus 12px; Infinity between bare vertices) and is
-  skipped past it, so a wire appears as its cell arrives and a formed face
-  never trips it. That is a LOOK fix, not a speed one, and it was written as a
+- Per-frame, every vertex is placed once into a scratch array
+  (`placeJunctions`), not once per edge end; that took stage 5's p90 frame
+  back to the baseline's.
+- **A wire waits for its pieces to meet.** While a figure assembles, its
+  vertices fly in with their cells (`junctionSkin`), so a wire between two
+  vertices carried by different cells is stretched across the screen. Each
+  bucketed edge carries a squared limit (twice its resting length plus 12px)
+  and is skipped past it, so the figure arrives as pieces that join as they
+  land, and a formed figure never trips it. (Before the vertices were
+  skinned, they sat still on the figure from the first frame and only
+  cell-to-mesh wires could stretch; the limit was written for that.) That is a LOOK fix, not a speed one, and it was written as a
   speed one first: an A/B with the wires switched off put the assembly p90 at
   39ms against 55 with them, but skipping the stretched ones did not move it,
   and neither did fading the wires in later. What remains is the face's ~1000
