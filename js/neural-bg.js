@@ -1670,8 +1670,15 @@ function createEngine(ENV) {
                 const nc = shape.pts.length;
                 entry.junctions = shape.junctions.map(q => ({ x: q.x + dx, y: q.y + dy }));
                 entry.jBuckets = Array.from({ length: 10 }, () => []);
-                shape.edges.forEach((e, i) => {
-                    entry.jBuckets[shape.depth ? shape.depth[i] : 9].push(e);
+                // Each edge carries the squared length past which it counts as
+                // STRETCHED (see drawJunctionWires) — only an edge with a cell
+                // at one end can stretch; between bare vertices it is Infinity.
+                const at = (v) => v < nc ? entry.pts[v] : entry.junctions[v - nc];
+                shape.edges.forEach(([a, b], i) => {
+                    const pa = at(a), pb = at(b);
+                    const rest = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+                    const lim = a < nc || b < nc ? (2 * rest + 12) ** 2 : Infinity;
+                    entry.jBuckets[shape.depth ? shape.depth[i] : 9].push([a, b, lim]);
                 });
                 entry.cellCount = nc;
                 // A wire's width is authored for the figure at JUNCTION_REF_H.
@@ -2304,7 +2311,7 @@ function createEngine(ENV) {
             if (!list.length) continue;
             const u = dep / 9;
             ctx.beginPath();
-            for (const [a, b] of list) {
+            for (const [a, b, lim] of list) {
                 let ax, ay, bx, by;
                 if (a < nc) {
                     const i = formSlotNeuron.get(a);
@@ -2316,6 +2323,12 @@ function createEngine(ENV) {
                     if (i === undefined) continue;
                     bx = projSx[i]; by = projSy[i];
                 } else { bx = jp[2 * (b - nc)]; by = jp[2 * (b - nc) + 1]; }
+                // A cell still flying in drags its wires across the screen:
+                // while the face assembles those were long streaks fanning off
+                // it. A wire waits until its cell is within twice its resting
+                // length; formed, none ever is.
+                const ex = bx - ax, ey = by - ay;
+                if (ex * ex + ey * ey > lim) continue;
                 ctx.moveTo(ax, ay);
                 ctx.lineTo(bx, by);
             }

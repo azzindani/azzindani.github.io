@@ -867,6 +867,26 @@ against ~110 bio cells, and no node budget can be raised to meet it —
   too, and `scale` is 0.75 to suit.
 - Per-frame, the bare vertices are placed once into a scratch array, not once
   per edge end; that took stage 5's p90 frame back to the baseline's.
+- **A wire waits for its cell.** Bare vertices are placed on the face from the
+  first frame, but a cell flies in from wherever it drifted, so while the face
+  assembles every wire from the mesh to a cell is stretched across the screen
+  — a fan of streaks off the face. Each bucketed edge carries a squared limit
+  (twice its resting length plus 12px; Infinity between bare vertices) and is
+  skipped past it, so a wire appears as its cell arrives and a formed face
+  never trips it. That is a LOOK fix, not a speed one, and it was written as a
+  speed one first: an A/B with the wires switched off put the assembly p90 at
+  39ms against 55 with them, but skipping the stretched ones did not move it,
+  and neither did fading the wires in later. What remains is the face's ~1000
+  wires drawn while the departing mesh's wires are still fading out. Measured
+  against `main` (worker canvas, 1440x900 dpr 2, four runs each, medians):
+  assembly p90 40.3 against 34.7 — inside the 10ms round-to-round spread these
+  runs show — holding the face 28.8 against 29.9, a wheel scroll through
+  stages 4-6 47.2 against 49.7, and the PAGE's own frames identical, which is
+  what scrolling feels like. On a 390x844 phone the branch is 60fps everywhere
+  and steadier than `main` while the face assembles (p90 18.4 against 23.3).
+  To repeat it, time the worker's frames by wrapping
+  `self.requestAnimationFrame` through `worker.evaluate`, and alternate the two
+  builds run by run — one run each is noise.
 
 ### The arm graph (stage 7)
 
