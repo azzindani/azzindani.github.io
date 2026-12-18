@@ -4256,7 +4256,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const nav = document.getElementById('navbar');
             if (nav) nav.classList.toggle('scrolled', y > 10);
             const btt = document.getElementById('back-to-top');
-            if (btt) btt.classList.toggle('visible', y > 400);
+            // On the landing page the button sat on every stage's copy — on a
+            // phone over the card arrows and the last line of a stage — while
+            // the rail and the page keys already move between stages. There it
+            // appears only once the footer is in view, at the end of the page.
+            const onLanding = document.body.classList.contains('on-landing');
+            const atEnd = y + window.innerHeight > document.documentElement.scrollHeight - 200;
+            if (btt) btt.classList.toggle('visible', onLanding ? atEnd : y > 400);
         });
     }, { passive: true });
 

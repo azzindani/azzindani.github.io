@@ -369,6 +369,15 @@ competing with the figure beside it. The copy now sits on the page:
   because a rail jump can cross the whole page. Labels come from each stage's
   kicker, so renaming a stage renames its tick. Hidden below 900px.
 
+**The back-to-top button waits for the footer on this route.** Elsewhere it
+shows past 400px; here it sat on every stage's copy — on a phone over the card
+arrows and a stage's last line — while the rail and the page keys already move
+between stages. `on-landing` on `<body>` switches it to "footer in view".
+Below 560px the buttons drop to `11px 18px` so stage 8's pair stays on one row
+(at full padding they were 334px against a 318px panel and stacked at two
+widths), and the ticker's edge fade is a length (`clamp(40px, 12%, 80px)`),
+because 8% of a phone's panel is 27px and the chips read as cut off.
+
 **Below 900px the figure heads its stage.** Side by side there is no room, and
 full-width copy used to sit ON the figure, so phones saw the brain, the face
 and the arm as slivers at the screen edge. `neural-bg.js` now has a stacked

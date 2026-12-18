@@ -3487,9 +3487,11 @@ body.cmd-open { overflow: hidden; }
 .lp-ticker { margin: 8px 0 4px; display: grid; gap: 12px; }
 .lp-ticker-row {
     overflow: hidden;
-    /* Fade the ends so chips don't pop at the viewport edge. */
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+    /* Fade the ends so chips don't pop at the edge. A length, not 8%: on a
+       phone 8% was 27px and the chips read as cut off rather than passing. */
+    --fade: clamp(40px, 12%, 80px);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
 }
 .lp-ticker-track {
     display: flex;
@@ -3787,4 +3789,10 @@ html.lp-snap .footer { scroll-snap-align: end; }
     .lp-card p { font-size: 0.88rem; }
     .lp-lead { font-size: 0.94rem; }
     .lp-panel h2 { font-size: clamp(1.5rem, 6.4vw, 1.9rem); }
+    /* At full padding the two buttons are 334px against a 318px panel, so
+       stage 8 stacked them at two different widths while the hero, with no
+       panel padding, kept them side by side. */
+    .lp-btn { padding: 11px 18px; }
+    /* The hero's three-word eyebrow ran edge to edge at 0.16em. */
+    .lp-eyebrow { letter-spacing: 0.1em; }
 }
