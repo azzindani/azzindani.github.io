@@ -892,6 +892,49 @@ against ~110 bio cells, and no node budget can be raised to meet it —
   `self.requestAnimationFrame` through `worker.evaluate`, and alternate the two
   builds run by run — one run each is noise.
 
+### Junction figures move and fire
+
+**The first junction versions of the face and the arm were still, and nothing
+fired on them** — reported on sight. Two causes, both from taking cells out of
+the mesh:
+
+- **Signals had almost nowhere to run.** A signal travels between two NEURONS,
+  and on a junction figure the edges that join two cells directly are rare:
+  the arm had **40** of them (the face 98), against the 168 wires of the frame
+  it replaced. Most cells sat in a territory of bare vertices with no wire of
+  their own to another cell.
+- **The surface was rigid.** Bare vertices sat on their targets, and the cells
+  rode one shared wave, so the figure moved as a single sheet.
+
+The fixes, all in `neural-bg.js`:
+
+- **`junctionLinks` routes signals along the mesh.** A multi-source Dijkstra
+  from every cell, never passing through another, gives each vertex a home
+  cell; every edge whose ends belong to two territories makes a route between
+  those two cells, and the shortest per pair is kept (back-facing edges cost
+  3x, so routes prefer the visible surface). The routes are the formation's
+  `linkEdges` — what `buildConnections` wires while the figure is held — and
+  each carries its vertex path, so a signal is placed with `routePoint` along
+  the actual mesh lines and lights them as it goes (`strokeRoute`), rather than
+  cutting straight across between its two cells. Trails of route signals are
+  recorded in screen space.
+- **`junctionSkin` makes the surface move with the cells.** Each bare vertex
+  follows its 4 nearest cells, weighted `1/(d^2+s^2)` with `s` the mean
+  cell spacing. Inverse-square without the softening put kinks into the face's
+  profile, where a vertex sat almost on one cell and swung with it alone.
+- **`JUNCTION_ORBIT` (0.8)** gives each cell its own small orbit on top of the
+  shared wave, so the skinned surface ripples instead of translating.
+- **`sigSpawn` 1.6 on the arm.** It has 92 routes against the face's ~250, and
+  at the ambient rate its median was 0 live signals.
+
+Measured over three runs each, live signals median at the held figure: the
+face 9/6/6 before the junction rebuild and 7/12/11 after this fix; the arm
+5/8/5 and 7/5/9. Frame cost against the build without the fix (1440x900 dpr 2
+worker canvas, three alternating runs, med/p90): stage 5 entering 29.2/44.3 ->
+25.3/33.3, holding 26.9/30.5 -> 26.8/30.2; stage 7 entering 34.8/38.6 ->
+34.9/38.9, holding 34.6/36.6 -> 33.8/36.1. A 390x844 phone held 16.7 median at
+every case on both stages.
+
 ### The arm graph (stage 7)
 
 A quad mesh of a generic industrial arm, built by `tools/make-arm.js` the way
