@@ -781,39 +781,92 @@ authored 3D head built from a parametric surface, whether triangulated or
 gridded, at three-quarter or near profile.
 
 **Extracted from a reference image the site owner supplied**, by
-`tools/trace-mesh.js` from a 4x Lanczos upscale: vertices at skeleton
-junctions, an edge wherever the STRAIGHT segment between two vertices is ink
-the whole way, then planarised — shortest edges first, nothing that crosses a
-kept edge. A projected front surface has no crossings, so whatever crosses is a
-false edge through a dense region; that rule is what untangles the eyes,
-nostrils and lips. `trace-lineart.js` (follow the ink along runs) is the wrong
-tool for a mesh: at low resolution its runs break and the dense parts merge.
-400 vertices / 869 edges. The reference is NOT in the repo; the source carried
-a stock watermark, so check its licence before treating the data as cleared.
+`tools/trace-face.py` (Python, dev-only: scikit-image, skan, OpenCV). The
+reference is NOT in the repo; the source carried a stock watermark, so check
+its licence before treating the data as cleared. 820 vertices / 1161 edges,
+and the tool's output is byte-identical between runs.
 
-**It has more vertices than cells, which is new: `GRAPH_FIGURES.junctions`.**
-400 vertices against ~110 bio cells, and no node budget can be raised to meet
-it — `NEURON_COUNT` is capped by stage 0's O(n^2) wiring. So:
+Three versions, and why each was replaced:
 
-- `buildGraphShape` picks the cell vertices by farthest-point sampling
-  (deterministic, starting nearest the centroid), puts them first so a slot IS
-  its vertex index, and returns the rest as `junctions`. Edges keep the full
-  index space; an edge with an end past `pts.length` simply finds no neuron in
-  `buildConnections`.
-- `drawJunctionWires` draws every edge that touches a junction as ONE path and
-  one stroke. Junctions float on `junctionClock`, advanced like `pulsePhase`,
-  with the same 0.35 / 0.27 multiples as a formed cell, so a wire between a
-  cell and a junction never visibly stretches.
-- No signal runs on a junction wire. Cell-to-cell edges are rare at this
-  spacing, so the face carries few signals; that was accepted.
+- **Straight edges between junctions** (`trace-mesh.js`, deleted), then
+  planarised. Held on the open cheek and forehead; turned the eyes, lips and
+  nose into a triangulated tangle, because there the reference's lines are
+  2-3 source pixels apart and straight chords across them cross each other.
+- **Runs of ink.** A Sato ridge filter at 6x, which keeps adjacent lines apart
+  where thresholding merges them, then the skeleton's runs as the wires, each
+  smoothed and simplified into degree-2 vertices. The rows and columns became
+  the reference's own curves. The dense features were still knots — the
+  owner circled the far eye and the nose/mouth — and that is a RESOLUTION
+  limit, not a tuning one: the source is 225px wide and those lines are
+  closer than the ink is thick. No threshold recovers them.
+- **Fitted where the trace cannot reach** (shipping). The eyes, the nostril
+  and the mouth are each loops round a slit, the standard edge flow of a face
+  mesh, so `FEATURES` places a ring model (centre, half-length, half-height,
+  angle, bend, ring step) at a starting guess read off the reference and
+  Nelder-Mead moves it onto the ridge response, scoring only points inside
+  the silhouette (the far eye is half behind the nose). The column down the
+  nose's profile is `STRIP`: the silhouette edge plus the offsets from it at
+  which the ridge response peaks. Each replaces the trace inside it, and every
+  traced line that reaches one is CUT at its boundary and carried across as a
+  spoke — in a quad mesh the lines that reach a loop system are its spokes, so
+  the join is topologically right rather than a patch. The strip goes in
+  first, so the features cut and join it like any traced line, except the
+  silhouette edge itself, which runs through unbroken.
+
+Two cleanups that each broke something the first time:
+
+- **Dropping short rungs** untangles a crowded trace, and applied everywhere it
+  took the near eye's spokes too. It is gated on crowding (`--crowd-n` run
+  midpoints within `--crowd-r`) and never touches a fitted run — which needed
+  the fitted runs tracked by identity, and a later feature's install was
+  silently re-copying every array and losing the marks.
+- **Rejoining runs through degree-2 nodes** gives whole curves to smooth, and
+  joined two runs meeting at a U-turn into a sawtooth. It joins only where the
+  line continues (turn under ~70 degrees).
+
+**Depth on every wire** (`HEAD_MESH_D`, one digit per edge, 0 back .. 9
+front). The face is read as a shell nearest at `--near` — on the nose side of
+the cheek, because in three-quarter view the nose is the nearest thing on a
+face; the first placement on the cheek drew the nose profile as a hairline —
+and falling off like a sphere. Lines the source draws FAINT are the far side
+seen through the mask and go to the back, except inside a fitted system, where
+the ink is a blur of front and back and says nothing. `drawJunctionWires`
+strokes one path per digit: width from `JUNCTION_WIDTH_BACK` (0.22) of the
+front's ~2px, alpha from `JUNCTION_ALPHA_BACK` (0.25). Width carries the depth
+more than alpha does — a faded line reads as dirt, a thin one as distance.
+
+**It has more vertices than cells: `GRAPH_FIGURES.junctions`.** 820 vertices
+against ~110 bio cells, and no node budget can be raised to meet it —
+`NEURON_COUNT` is capped by stage 0's O(n^2) wiring. So:
+
+- `buildGraphShape` picks cell vertices by farthest-point sampling
+  (deterministic, starting nearest the centroid) **from the real junctions
+  only** — degree 3 and up, and not at the back. A degree-2 vertex is a point
+  along a traced curve, and a cell there sits in the middle of a line. Cells
+  come first so a slot IS its vertex index; the rest are `junctions`.
+- `drawJunctionWires` draws EVERY edge of the figure, cell-to-cell ones
+  included, so the whole mesh takes one depth treatment; the wire loop draws a
+  structured wire again only while a signal lights it.
+- **The mesh floats as one surface** (`junctionWaveX/Y`, `JUNCTION_WAVE`): a
+  slow travelling wave in figure space that cells and bare vertices both ride.
+  Per-vertex orbits, as the formed cells of other figures use, would bend
+  every traced curve into a zigzag.
 - A junction figure's structured wires are straight (`drawWirePathRaw`), or the
   bio curve would not meet the straight junction wires beside it.
-- **The cell count follows the drawn AREA** (`JUNCTION_REF_H`, 700px: the face
-  at 1440x900). A phone draws the face at half the height, and the full 110
-  cells on a quarter of the area buried the mesh in somata. Cells left without
-  a slot fade, as on stage 3.
-- Hairline wires (`wireWidth` 0.8, `wireAlpha` 1.15) and small cells (0.4):
-  here the mesh is the figure and the cells are what lives on it.
+- **Everything scales with the drawn size.** The cell COUNT follows the drawn
+  area (`JUNCTION_REF_H`, 700px: the face at 1440x900), and wire width and cell
+  size follow the drawn height (`wireScale`, to the 0.7 power). A phone draws
+  the face at a third of the height, and at desktop weights its eyes and lips
+  filled in solid.
+- **The soma follows the cell shrink on this figure, and only here.** Found
+  while sizing the phone: `drawBioNeuron` scales the soma outline by
+  projection and pulse alone, never by `formShrink` — only its gradient,
+  neurites and glow shrink. That has been true of every figure all along and
+  their sizes were chosen on it, so it is left alone there; on a junction
+  figure the cells must come out smaller than a soma, so the outline shrinks
+  too, and `scale` is 0.75 to suit.
+- Per-frame, the bare vertices are placed once into a scratch array, not once
+  per edge end; that took stage 5's p90 frame back to the baseline's.
 
 ### The arm graph (stage 7)
 
@@ -1744,6 +1797,9 @@ pure helpers here** so they're testable in Node without jsdom.
 - `package.json` carries dev-only deps — including `playwright`, which
   `tools/*.js` use for screenshots and probes and which nothing ships.
   `npm test` runs unit; `npm run e2e` runs Playwright; `npm run check` runs both.
+- `tools/trace-face.py` is the one Python tool, and its deps (scikit-image,
+  skan, OpenCV) are pip-installed by hand when the face is re-traced — they
+  are not in any manifest, CI never runs it, and nothing it needs ships.
 - CI: `.github/workflows/ci.yml` runs both on push & PR. Caches `~/.npm`.
 - **Do not** add runtime npm deps. The site must remain a zero-build static
   bundle.
