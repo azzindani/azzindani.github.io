@@ -1636,10 +1636,50 @@ parses markdown (post view, editor preview, repo README, doc page) calls
 - **Heading anchors** with deep-link support (`#/post/slug#heading-id`).
 - **Auto table-of-contents** for posts with > 2 headings.
 
+**marked is PINNED to 15.0.12, and overrides render tokens, not `.text`.**
+From marked 13 on, an override receives a token whose `.text` is the RAW
+markdown of the span. Every override built from it: headings and the TOC
+printed `run_eda` with its backticks, table cells showed `**bold**`, and a
+blockquote dumped its source — one of which held a fenced code line that
+pushed a 390px phone layout to 454px. The rendered form is the token's own
+`tokens` run back through `this.parser` (`inlineHtml`, and `parse` for a
+blockquote). The pin is there because the URL used to be unversioned and
+marked 16 dropped the root `marked.min.js` it names. The fixture post covers
+all three (`headings, table cells and blockquotes render their inline
+markdown`).
+
+**`breaks` is false**, as GitHub renders a README: a single newline is a
+space. With true, every hard-wrapped line — the docs, most READMEs — broke
+mid-sentence. The image stacks inside `<div align="center">` are raw HTML
+blocks and were never affected.
+
+**A README's own title H1 is dropped** (`dropRepeatedTitle`) when it is the
+first thing with text and matches the post title, so a repo page no longer
+reads its name twice.
+
 Adding a new markdown feature: extend `configureMarked` (renderer hooks) and,
 if it needs a DOM pass after parse, add a helper like `renderMermaidBlocks`
 and call it from each consumer. **Don't** sprinkle marked customisation
 across pages.
+
+## Page components
+
+- **Feed cards carry no author row.** One author wrote everything, so the
+  avatar-and-name opened 91 cards with the same words. The meta line is
+  kind, date and, for a repo, its host. There is no reading time on a card:
+  it was computed from the one-line description and read "1 min" everywhere.
+- **Back links go to the post's own feed** (`feedOf`: Projects or Blog).
+  "Back to feed" pointed at `#/`, which became the landing page. Index pages
+  with no feed of their own say "Home".
+- **Slides are capped by height** (`mountCarousel`'s `maxH`). Sized to the
+  stage's width, a portrait deck was 1140px tall in a 900px window on
+  `/pdf/:slug` and ~1000px per card in the blog feed.
+- **Covers are `contain`, not `cover`**: they are charts and decks, and a crop
+  cut the chart's title off.
+- **Heading anchors hang in the margin**; inline, the invisible `#` indented
+  every h2/h3 22px from the paragraph under it.
+- **Collection names keep their acronyms** (`Utils.titleCase`): "ID Legal
+  RAG", not "Id Legal Rag". Add to its list when a collection slug needs it.
 
 ## Repo README fetcher
 

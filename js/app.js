@@ -43,8 +43,12 @@ const Utils = {
     readingTime(text) {
         return `${Math.max(1, Math.ceil((text || '').trim().split(/\s+/).length / 200))} min read`;
     },
+    // Collection names are slugs, and plain capitalising made "id-legal-rag"
+    // read "Id Legal Rag" and "mcp-tools" "Mcp Tools" on /collections.
     titleCase(s) {
-        return String(s || '').replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        const ACRONYMS = new Set(['ai', 'api', 'cv', 'gguf', 'id', 'llm', 'mcp', 'ml', 'nlp', 'ocr', 'pdf', 'qa', 'rag']);
+        return String(s || '').replace(/[-_]+/g, ' ').replace(/\b\w+/g, w =>
+            ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1));
     },
     parseFrontmatter(content) {
         const text = String(content || '').replace(/\r\n/g, '\n');
@@ -161,7 +165,10 @@ const LibLoader = {
         this._marked = new Promise((resolve, reject) => {
             if (window.marked) { resolve(window.marked); return; }
             const s = document.createElement('script');
-            s.src = 'https://cdn.jsdelivr.net/npm/marked/marked.min.js';
+            // PINNED. Unversioned, jsDelivr follows marked's latest release, and
+            // marked 16 dropped the root marked.min.js this path names — the
+            // renderer overrides below are written against 15's token API.
+            s.src = 'https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js';
             s.onload = () => resolve(window.marked);
             s.onerror = reject;
             document.head.appendChild(s);
@@ -771,6 +778,24 @@ async function renderMermaidBlocks(containerSelector) {
 
 // ── Shared marked configuration ──
 
+// From marked 13 on, a renderer override receives a TOKEN, and its `.text` is
+// the RAW markdown of that span — so a heading built from `.text` printed
+// "`run_eda`" with its backticks, table cells showed `**bold**` literally, and
+// a blockquote dumped its fenced code as one unbroken line that pushed a phone
+// layout 64px past the screen. The rendered form is the token's own `tokens`,
+// run back through the parser the override was called from.
+function inlineHtml(renderer, token) {
+    if (token && token.tokens && renderer && renderer.parser) return renderer.parser.parseInline(token.tokens);
+    return (token && token.text) || '';
+}
+
+// Rendered heading HTML to the plain words the TOC and the anchor id use.
+function htmlToText(html) {
+    const el = document.createElement('div');
+    el.innerHTML = html;
+    return (el.textContent || '').trim();
+}
+
 // Async because marked is now lazy-loaded (see LibLoader.loadMarked). Every
 // caller already sits inside an async render function, and the promise is
 // memoised, so the await costs nothing after the first markdown page.
@@ -813,10 +838,11 @@ async function configureMarked(options = {}) {
         renderer.heading = function(src, level) {
             // marked v5+ passes {text, depth, raw} object
             let text = src, lvl = level;
-            if (typeof src === 'object' && src !== null) { text = src.text || ''; lvl = src.depth || level; }
-            const id = Utils.slugify(text.replace(/<[^>]+>/g, ''));
+            if (typeof src === 'object' && src !== null) { text = inlineHtml(this, src); lvl = src.depth || level; }
+            const plain = htmlToText(text);
+            const id = Utils.slugify(plain);
             if (lvl === 2 || lvl === 3) {
-                options.tocItems.push({ id, text: text.replace(/<[^>]+>/g, ''), level: lvl });
+                options.tocItems.push({ id, text: plain, level: lvl });
             }
             const anchor = options.slug ? `#/post/${options.slug}#${id}` : `#${id}`;
             return `<h${lvl} id="${id}"><a class="heading-anchor" href="${anchor}">#</a>${text}</h${lvl}>`;
@@ -827,8 +853,12 @@ async function configureMarked(options = {}) {
     renderer.table = function(header, body) {
         // marked v5+ passes {header, rows} object
         if (typeof header === 'object' && header !== null && 'header' in header) {
-            const h = header.header.map(cell => `<th>${cell.text}</th>`).join('');
-            const rows = header.rows.map(row => `<tr>${row.map(cell => `<td>${cell.text}</td>`).join('')}</tr>`).join('');
+            const cell = (c, tag) => {
+                const align = c.align ? ` style="text-align:${c.align}"` : '';
+                return `<${tag}${align}>${inlineHtml(this, c)}</${tag}>`;
+            };
+            const h = header.header.map(c => cell(c, 'th')).join('');
+            const rows = header.rows.map(row => `<tr>${row.map(c => cell(c, 'td')).join('')}</tr>`).join('');
             return `<div class="table-wrapper"><table><thead><tr>${h}</tr></thead><tbody>${rows}</tbody></table></div>`;
         }
         return `<div class="table-wrapper"><table><thead>${header}</thead><tbody>${body}</tbody></table></div>`;
@@ -837,7 +867,9 @@ async function configureMarked(options = {}) {
     // Callout / admonition blocks — GitHub-style > [!NOTE] syntax
     renderer.blockquote = function(src) {
         let body = src;
-        if (typeof src === 'object' && src !== null) body = src.body || src.text || '';
+        if (typeof src === 'object' && src !== null) {
+            body = src.tokens && this.parser ? this.parser.parse(src.tokens) : (src.body || src.text || '');
+        }
         const typeMap = {
             note:      { icon: 'ℹ',  label: 'Note'      },
             tip:       { icon: '✦',  label: 'Tip'       },
@@ -861,7 +893,9 @@ async function configureMarked(options = {}) {
         return `<blockquote>${body}</blockquote>`;
     };
 
-    marked.setOptions({ breaks: true, gfm: true, renderer });
+    // breaks: false, as GitHub renders a README: a single newline is a space.
+    // With true, every hard-wrapped line (the docs, most READMEs) broke mid-sentence.
+    marked.setOptions({ breaks: false, gfm: true, renderer });
     return renderer;
 }
 
@@ -869,6 +903,16 @@ async function configureMarked(options = {}) {
    Phase 3: Feed Page + Feed Item Renderer
    ============================================ */
 
+// Where a repo entry lives, spelled as the host spells itself.
+function repoHost(url) {
+    const u = String(url || '');
+    return u.includes('huggingface') ? 'Hugging Face' : u.includes('gitlab') ? 'GitLab' : 'GitHub';
+}
+
+// One author wrote every post, so the avatar-and-name row each card used to
+// open with said the same thing 91 times. The meta line is what differs: the
+// kind, the date, and for a repo the host it lives on. No reading time — it
+// was computed from the one-line DESCRIPTION, so every card read "1 min read".
 function renderFeedItem(post) {
     const link = post.type === 'pdf' ? `#/pdf/${post.slug}` : `#/post/${post.slug}`;
     const tags = (post.tags || []).slice(0, 4).map(t =>
@@ -886,8 +930,7 @@ function renderFeedItem(post) {
     // Repo link
     let repoLink = '';
     if (post.type === 'repo' && post.repo) {
-        const platform = post.repo.includes('huggingface') ? 'HuggingFace' : 'GitHub';
-        repoLink = `<a href="${Utils.escapeHtml(post.repo)}" class="feed-repo-link" target="_blank" rel="noopener noreferrer">View on ${platform} &#8599;</a>`;
+        repoLink = `<a href="${Utils.escapeHtml(post.repo)}" class="feed-repo-link" target="_blank" rel="noopener noreferrer">View on ${repoHost(post.repo)} &#8599;</a>`;
     }
 
     // Media zone: inline PDF, media embed, or cover image
@@ -903,12 +946,9 @@ function renderFeedItem(post) {
 
     return `
     <article class="feed-item" id="feed-${post.slug}">
-        <div class="feed-item-header">
-            <div class="feed-avatar">${CONFIG.authorInitial}</div>
-            <div class="feed-item-meta">
-                <span class="feed-author">${Utils.escapeHtml(CONFIG.author)}</span>
-                <span class="feed-date">${Utils.formatDate(post.date)} &middot; ${Utils.readingTime(post.description || '')} ${typeBadge}</span>
-            </div>
+        <div class="feed-item-meta">
+            ${typeBadge}<time datetime="${Utils.escapeHtml(post.date || '')}">${Utils.formatDate(post.date)}</time>${
+                post.type === 'repo' && post.repo ? `<span>${repoHost(post.repo)}</span>` : ''}
         </div>
         <a href="${link}" class="feed-item-body">
             <h3 class="feed-item-title">${Utils.escapeHtml(post.title)}</h3>
@@ -937,8 +977,8 @@ async function renderFeedPage(opts = {}) {
     // reaches: /collection and friends render their own pages.
     Head.set({
         title: kindFilter === 'blog' ? 'Blog' : kindFilter === 'project' ? 'Projects' : '',
-        description: kindFilter === 'blog' ? 'Posts and write-ups.'
-            : kindFilter === 'project' ? 'Showcase work and projects.'
+        description: kindFilter === 'blog' ? 'Write-ups on automation, data and the work behind them.'
+            : kindFilter === 'project' ? 'Datasets, models and tools, each one published where it can be checked.'
             : CONFIG.siteDescription,
     });
 
@@ -987,8 +1027,8 @@ async function renderFeedPage(opts = {}) {
         <div class="feed-page">
             <header class="feed-page-header">
                 <h1>${heading}</h1>
-                <p class="feed-page-sub">${kindFilter === 'project' ? 'Showcase work and projects.'
-                    : kindFilter === 'blog' ? 'Posts and write-ups.'
+                <p class="feed-page-sub">${kindFilter === 'project' ? 'Datasets, models and tools, each one published where it can be checked.'
+                    : kindFilter === 'blog' ? 'Write-ups on automation, data and the work behind them.'
                     : 'Recent posts and projects.'}</p>
             </header>
             ${featuredHtml}
@@ -1124,6 +1164,13 @@ async function renderFeedPage(opts = {}) {
 
 // What kind is a post? Defaults to 'blog' if not explicitly set, with one
 // heuristic: type=='repo' is treated as a project unless overridden.
+// Where a post's back link goes. "#/" was the feed until the landing page took
+// it, after which every "Back to feed" dropped the reader at the top of the
+// landing page instead of the list they came from.
+function feedOf(p) {
+    return postKind(p) === 'project' ? { href: '#/projects', label: 'Projects' } : { href: '#/blog', label: 'Blog' };
+}
+
 function postKind(p) {
     if (p.kind === 'project' || p.kind === 'blog') return p.kind;
     if (p.type === 'repo') return 'project';
@@ -2340,6 +2387,12 @@ async function mountCarousel(pdfDoc, stage, opts = {}) {
     function layout() {
         const stageW = stage.clientWidth || stage.getBoundingClientRect().width;
         slideW = Math.max(120, stageW - peek);
+        // A portrait deck sized to the stage's WIDTH came out taller than the
+        // screen — 1140px in a 900px window, so a slide could never be seen
+        // whole. maxH caps it by height instead; the neighbours then show
+        // either side, which is what a carousel should look like anyway.
+        const maxH = typeof opts.maxH === 'function' ? opts.maxH() : opts.maxH;
+        if (maxH && slideW * aspect > maxH) slideW = Math.max(120, Math.round(maxH / aspect));
         slideH = Math.round(slideW * aspect);
         for (const s of slides) {
             s.style.width  = slideW + 'px';
@@ -2528,6 +2581,9 @@ function initInlinePdfs() {
 
                 const carousel = await mountCarousel(pdfDoc, stage, {
                     peek: 32, gap: 14,
+                    // In a feed a portrait deck ran ~1000px a card; one screen
+                    // of feed should show more than one slide of one post.
+                    maxH: () => Math.min(600, window.innerHeight * 0.7),
                     onChange: (n) => {
                         indicator.textContent = `${n} / ${totalPages}`;
                         dots.forEach((d, i) => d.classList.toggle('active', i === n - 1));
@@ -2556,7 +2612,7 @@ async function renderPostPage({ slug }) {
 
     const post = await ContentService.getPost(slug);
     if (!post) {
-        app.innerHTML = `<div class="post-view"><a href="#/" class="post-back">${ICON.chevronLeft} Back</a>
+        app.innerHTML = `<div class="post-view"><a href="#/" class="post-back">${ICON.chevronLeft} Home</a>
             <div class="empty-state"><div class="empty-state-icon">&#128533;</div><h3>Post not found</h3></div></div>`;
         return;
     }
@@ -2606,7 +2662,7 @@ async function renderPostPage({ slug }) {
             console.warn('DOMPurify failed to load; falling back to unsanitized render');
         }
     }
-    const htmlContent = await MathExtractor.render(rawHtml);
+    const htmlContent = dropRepeatedTitle(await MathExtractor.render(rawHtml), post.title);
     const readTime = Utils.readingTime(post.body);
     const tags = (post.tags || []).map(t =>
         `<a class="tag tag-primary" href="#/tag/${encodeURIComponent(t)}">${Utils.escapeHtml(t.replace(/-/g, ' '))}</a>`
@@ -2622,8 +2678,7 @@ async function renderPostPage({ slug }) {
     // Repo badge
     let repoBadge = '';
     if (post.type === 'repo' && post.repo) {
-        const platform = post.repo.includes('huggingface') ? 'HuggingFace' : 'GitHub';
-        repoBadge = `<a href="${Utils.escapeHtml(post.repo)}" class="feed-repo-link" target="_blank" rel="noopener noreferrer" style="margin-bottom:24px;display:inline-flex;">View on ${platform} &#8599;</a>`;
+        repoBadge = `<a href="${Utils.escapeHtml(post.repo)}" class="feed-repo-link" target="_blank" rel="noopener noreferrer">View on ${repoHost(post.repo)} &#8599;</a>`;
     }
 
     // Table of Contents
@@ -2699,15 +2754,15 @@ async function renderPostPage({ slug }) {
         <div class="post-layout">
             <article class="post-view">
                 <div class="post-header">
-                    <a href="#/" class="post-back">${ICON.chevronLeft} Back to feed</a>
+                    <a href="${feedOf(post).href}" class="post-back">${ICON.chevronLeft} ${feedOf(post).label}</a>
                     <h1 class="post-title">${Utils.escapeHtml(post.title)}</h1>
                     <div class="post-meta-bar">
                         <span>${Utils.formatDate(post.date)}</span>
                         <span class="post-meta-divider"></span>
                         <span>${readTime}</span>
                         ${post.category ? `<span class="post-meta-divider"></span><a href="#/category/${encodeURIComponent(post.category)}">${Utils.escapeHtml(post.category)}</a>` : ''}
+                        ${repoBadge ? `<span class="post-meta-item"><span class="post-meta-divider"></span>${repoBadge}</span>` : ''}
                     </div>
-                    ${repoBadge}
                 </div>
                 ${coverHtml}
                 ${mediaHtml}
@@ -2818,6 +2873,26 @@ async function renderPostPage({ slug }) {
    Phase 5: Full-page PDF Viewer
    ============================================ */
 
+// A README opens with its own name as an H1, directly under the page's title
+// — the same words twice, the second one larger. Drop it when it is the first
+// thing with any text and says what the title says; a wrapper it leaves empty
+// (the usual <div align="center">) goes with it.
+function dropRepeatedTitle(html, title) {
+    const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    const h1 = t.content.querySelector('h1');
+    if (!h1 || norm(h1.textContent) !== norm(title)) return html;
+    const before = [...t.content.querySelectorAll('p, ul, ol, table, pre, blockquote, h2, h3')]
+        .some(el => (el.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING) && el.textContent.trim());
+    if (before) return html;
+    let gone = h1;
+    while (gone.parentNode && gone.parentNode !== t.content && gone.parentNode.textContent.trim() === gone.textContent.trim()
+           && !gone.parentNode.querySelector('img')) gone = gone.parentNode;
+    gone.remove();
+    return t.innerHTML;
+}
+
 async function renderPdfPage({ slug }) {
     const app = document.getElementById('app');
     const posts = await ContentService.getPosts(true);
@@ -2826,7 +2901,7 @@ async function renderPdfPage({ slug }) {
     if (post) Head.set({ title: post.title, description: post.description, type: 'article' });
 
     if (!post || !post.pdf) {
-        app.innerHTML = `<div class="pdf-viewer"><a href="#/" class="post-back">${ICON.chevronLeft} Back</a>
+        app.innerHTML = `<div class="pdf-viewer"><a href="#/" class="post-back">${ICON.chevronLeft} Home</a>
             <div class="pdf-error"><h3>PDF not found</h3></div></div>`;
         return;
     }
@@ -2836,7 +2911,7 @@ async function renderPdfPage({ slug }) {
         app.innerHTML = `
         <div class="pdf-viewer">
             <div class="pdf-viewer-header">
-                <a href="#/" class="post-back">${ICON.chevronLeft} Back</a>
+                <a href="${feedOf(post).href}" class="post-back">${ICON.chevronLeft} ${feedOf(post).label}</a>
                 <h2 class="pdf-viewer-title">${Utils.escapeHtml(post.title)}</h2>
                 <a href="${post.pdf}" download class="btn btn-sm btn-secondary">${ICON.arrowDown} Download</a>
             </div>
@@ -2850,7 +2925,7 @@ async function renderPdfPage({ slug }) {
     app.innerHTML = `
     <div class="pdf-viewer">
         <div class="pdf-viewer-header">
-            <a href="#/" class="post-back">${ICON.chevronLeft} Back</a>
+            <a href="${feedOf(post).href}" class="post-back">${ICON.chevronLeft} ${feedOf(post).label}</a>
             <h2 class="pdf-viewer-title">${Utils.escapeHtml(post.title)}</h2>
             <a href="${post.pdf}" download class="btn btn-sm btn-secondary">${ICON.arrowDown} Download</a>
         </div>
@@ -2884,6 +2959,8 @@ async function renderPdfPage({ slug }) {
         const stage = document.getElementById('pdf-stage');
         const carousel = await mountCarousel(pdfDoc, stage, {
             peek: 56, gap: 20,
+            // Header, pager and thumbnails stay on screen with the slide.
+            maxH: () => Math.max(360, window.innerHeight - 280),
             onChange: (n) => {
                 document.getElementById('pdf-page-info').textContent = `Slide ${n} of ${totalPages}`;
                 thumbCanvases.forEach((tc, i) => tc.parentElement.classList.toggle('active', i === n - 1));
@@ -3664,7 +3741,7 @@ async function renderCollectionsIndex() {
 
     if (groups.size === 0) {
         app.innerHTML = `<div class="collection-detail">
-            <a href="#/" class="post-back">${ICON.chevronLeft} Back to feed</a>
+            <a href="#/" class="post-back">${ICON.chevronLeft} Home</a>
             <h1>Collections</h1>
             <p class="collection-desc">No collections yet. Add a <code>collection</code> field to a post to start one.</p>
         </div>`;
@@ -3681,7 +3758,7 @@ async function renderCollectionsIndex() {
 
     app.innerHTML = `
         <div class="collection-detail">
-            <a href="#/" class="post-back">${ICON.chevronLeft} Back to feed</a>
+            <a href="#/" class="post-back">${ICON.chevronLeft} Home</a>
             <h1>Collections</h1>
             <p class="collection-desc">Series of related posts grouped by topic.</p>
             <div class="collections-grid">
@@ -3763,7 +3840,7 @@ async function renderCategoryPage({ slug }) {
 function renderTaxonomyPage(app, heading, posts, backHref) {
     if (!posts.length) {
         app.innerHTML = `<div class="collection-detail">
-            <a href="${backHref}" class="post-back">${ICON.chevronLeft} Back</a>
+            <a href="${backHref}" class="post-back">${ICON.chevronLeft} Home</a>
             <h1>${Utils.escapeHtml(heading)}</h1>
             <p class="collection-desc">No posts found.</p>
         </div>`;
@@ -3771,7 +3848,7 @@ function renderTaxonomyPage(app, heading, posts, backHref) {
     }
     app.innerHTML = `
         <div class="collection-detail">
-            <a href="${backHref}" class="post-back">${ICON.chevronLeft} Back to feed</a>
+            <a href="${backHref}" class="post-back">${ICON.chevronLeft} Home</a>
             <h1>${Utils.escapeHtml(heading)}</h1>
             <p class="collection-desc">${posts.length} post${posts.length === 1 ? '' : 's'}.</p>
             <div class="feed-list">
@@ -3793,7 +3870,7 @@ async function renderDocsPage({ slug } = {}) {
 
     if (docs.length === 0) {
         app.innerHTML = `<div class="collection-detail">
-            <a href="#/" class="post-back">${ICON.chevronLeft} Back to feed</a>
+            <a href="#/" class="post-back">${ICON.chevronLeft} Home</a>
             <h1>Documentation</h1>
             <p class="collection-desc">No docs yet. Add a post with <code>type: "doc"</code> to start writing.</p>
         </div>`;

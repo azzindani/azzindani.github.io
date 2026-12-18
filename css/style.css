@@ -687,21 +687,18 @@ body.on-landing #bg-wash { display: block; }
 }
 .feed-item:hover { box-shadow: var(--shadow-md); }
 
-.feed-item-header {
-    display: flex; align-items: center; gap: 10px;
-    margin-bottom: 12px;
+.feed-item-meta {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0;
+    margin-bottom: 8px;
+    font-size: 0.78rem; color: var(--color-text-muted);
 }
-.feed-avatar {
-    width: 36px; height: 36px; border-radius: 50%;
-    background: var(--color-primary-light);
-    color: var(--color-primary);
-    display: flex; align-items: center; justify-content: center;
-    font-weight: 700; font-size: 0.9rem;
-    flex-shrink: 0;
+/* A middot between parts, never before the first. */
+.feed-item-meta > * + *:not(.feed-type-badge)::before {
+    content: '\00b7';
+    margin: 0 7px;
 }
-.feed-item-meta { display: flex; flex-direction: column; }
-.feed-author { font-weight: 600; font-size: 0.88rem; color: var(--color-text); }
-.feed-date { font-size: 0.78rem; color: var(--color-text-muted); }
+.feed-item-meta .feed-type-badge { margin: 0 8px 0 0; }
+.feed-item-meta .feed-type-badge + *::before { content: none; }
 
 .feed-item-body {
     display: block; text-decoration: none; color: inherit;
@@ -741,7 +738,9 @@ body.on-landing #bg-wash { display: block; }
     border-top: 1px solid var(--color-border-light);
 }
 .feed-item-tags { display: flex; gap: 6px; flex-wrap: wrap; }
-.feed-item-actions { display: flex; align-items: center; gap: 12px; }
+/* margin-left: auto keeps the actions on the right when a long tag row
+   pushes them onto a line of their own; they used to drop to the left. */
+.feed-item-actions { display: flex; align-items: center; gap: 14px; margin-left: auto; }
 .feed-read-more {
     display: inline-flex;
     align-items: center;
@@ -1068,9 +1067,14 @@ body.on-landing #bg-wash { display: block; }
 }
 
 .post-cover {
+    /* contain, not cover: the covers are charts and decks, and cropping one
+       to 450px cut its title off. A tall cover letterboxes instead. */
+    display: block;
     width: 100%;
-    max-height: 450px;
-    object-fit: cover;
+    height: auto;
+    max-height: min(70vh, 640px);
+    object-fit: contain;
+    background: var(--color-bg-tertiary);
     border-radius: var(--radius-lg);
     margin-bottom: 40px;
 }
@@ -1127,7 +1131,9 @@ body.on-landing #bg-wash { display: block; }
 
 .post-content :not(pre) > code {
     background: var(--color-bg-tertiary);
-    padding: 2px 8px;
+    /* em, and tight: 8px either side read as a space before every comma
+       after a code span — "data_inspect ," — in a README dense with them. */
+    padding: 0.12em 0.36em;
     border-radius: 4px;
     font-size: 0.88em;
 }
@@ -1186,10 +1192,28 @@ body.on-landing #bg-wash { display: block; }
 }
 
 /* Heading anchors */
+/* The anchor HANGS in the margin. Inline, its invisible "#" still took 22px,
+   so every h2/h3 started indented from the paragraph under it. */
+.post-content h1, .post-content h2, .post-content h3,
+.post-content h4, .post-content h5, .post-content h6 {
+    position: relative;
+    /* Headings inherited the body's 1.8, which spaced a two-line h1 like two
+       separate headings on a phone. */
+    line-height: 1.3;
+}
+/* The divider and the repo link wrap as one, or a narrow screen ends the row
+   on a bare dot. */
+.post-meta-item { display: inline-flex; align-items: center; gap: inherit; }
+@media (max-width: 560px) {
+    .post-meta-item { flex-basis: 100%; }
+    .post-meta-item .post-meta-divider { display: none; }
+}
 .heading-anchor {
+    position: absolute;
+    right: 100%;
+    padding-right: 0.3em;
     color: var(--color-text-muted);
     text-decoration: none;
-    margin-right: 6px;
     opacity: 0;
     transition: opacity var(--transition);
     font-weight: 400;
@@ -1233,8 +1257,12 @@ body.on-landing #bg-wash { display: block; }
     width: 100%;
     max-height: calc(100vh - var(--nav-height) - 64px);
     overflow-y: auto;
-    padding: 4px 0 4px 16px;
+    padding: 12px 12px 12px 16px;
     border-left: 1px solid var(--color-border-light);
+    /* The TOC sits over the mesh, where a wire through a 0.8rem label is
+       enough to lose it. Same surface the sidebar cards use. */
+    background: rgba(var(--color-surface-rgb), 0.86);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
 }
 .toc-header {
     font-size: 0.72rem;
@@ -1412,7 +1440,11 @@ body.on-landing #bg-wash { display: block; }
     gap: 8px;
     overflow-x: auto;
     padding: 16px 4px;
-    margin-top: 16px;
+    /* Centred under the slide; fit-content rather than justify-content, which
+       would clip the first thumbnails once the strip overflows. */
+    width: fit-content;
+    max-width: 100%;
+    margin: 16px auto 0;
     scrollbar-width: thin;
 }
 
@@ -2104,8 +2136,9 @@ body.on-landing #bg-wash { display: block; }
 }
 .sidebar-profile-name { font-weight: 700; font-size: 1rem; margin-bottom: 4px; }
 .sidebar-profile-bio { font-size: 0.88rem; color: var(--color-text-secondary); margin-bottom: 12px; line-height: 1.5; }
-.sidebar-social { display: flex; gap: 12px; }
+.sidebar-social { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .sidebar-social a {
+    white-space: nowrap;
     font-size: 0.85rem; color: var(--color-primary); text-decoration: none;
     font-weight: 500;
 }
@@ -2197,9 +2230,6 @@ body.on-landing #bg-wash { display: block; }
     .nav-search-icon { left: 10px; }
     .nav-actions { gap: 2px; }
     .post-prev-next { grid-template-columns: 1fr; }
-    .feed-item-meta { min-width: 0; flex: 1; }
-    .feed-item-meta .feed-date { white-space: normal; }
-    .feed-avatar { width: 32px; height: 32px; font-size: 0.82rem; }
 }
 
 /* ============================================
@@ -2324,7 +2354,9 @@ body.on-landing #bg-wash { display: block; }
 }
 .featured-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    /* 190, not 220: three featured cards fit the 680px column in one row
+       instead of two and an orphan. */
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: 12px;
 }
 .featured-card {

@@ -24,6 +24,22 @@ test('navigating to a post renders its body', async ({ page }) => {
     await expect(page.locator('.post-content pre').first()).toBeVisible();
 });
 
+// marked 13+ hands a renderer override a token whose `.text` is RAW markdown.
+// Built from it, headings and the TOC showed their backticks, table cells
+// their asterisks, and a blockquote its unparsed source.
+test('headings, table cells and blockquotes render their inline markdown', async ({ page }) => {
+    await installFixtures(page);
+    await page.goto(`/#/post/${FIXTURE_SLUG}`);
+    const content = page.locator('.post-content');
+    await expect(content.locator('h2 code', { hasText: 'highlighting' })).toBeVisible({ timeout: 10000 });
+    await expect(content.locator('td code', { hasText: 'Embedding' })).toBeVisible();
+    await expect(content.locator('td strong', { hasText: 'vectors' })).toBeVisible();
+    await expect(content.locator('blockquote code', { hasText: 'inline code' })).toBeVisible();
+    const toc = await page.locator('.toc-link').allTextContents();
+    expect(toc).toContain('Code block with highlighting');
+    expect(toc.join(' ')).not.toContain('`');
+});
+
 test('LaTeX math renders as KaTeX HTML', async ({ page }) => {
     await installFixtures(page);
     await page.goto(`/#/post/${FIXTURE_SLUG}`);

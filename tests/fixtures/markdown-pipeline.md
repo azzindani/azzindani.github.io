@@ -34,7 +34,7 @@ graph LR
     FFN --> Output[Logits]
 ```
 
-## Code block with highlighting
+## Code block with `highlighting`
 
 ```python
 import torch
@@ -48,6 +48,10 @@ def softmax_cross_entropy(logits, labels):
 
 | Component | Purpose                        |
 | --------- | ------------------------------ |
-| Embedding | Map tokens to vectors          |
+| `Embedding` | Map tokens to **vectors** |
 | Attention | Mix token representations      |
 | FFN       | Per-token non-linear transform |
+
+## Blockquote
+
+> A quoted note with `inline code` and **bold**.
