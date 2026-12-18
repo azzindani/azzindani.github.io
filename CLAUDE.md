@@ -448,17 +448,38 @@ Two structural consequences worth knowing before editing:
 **The stat row counts ARTIFACTS, not projects, and that distinction is the
 stage.** `projects` is 64 and ten of those are posts *about* work that was
 never published as a repo — a number that overclaims under a heading about
-contribution. Only `type: "repo"` entries are counted, and those are public by
-construction: the site renders them by fetching their README through the public
-API, so an unpublished one could not appear at all.
+contribution.
 
-The split is by what the thing IS, and host is only a proxy for it. HuggingFace
-separates datasets from models in the URL; GitHub does not, and it carries
-datasets too. So an entry may declare `artifact` to override the guess — **tag
-any dataset you put on GitHub, or it is silently counted as code.** Nothing
-needs the tag today: all 20 GitHub repos read as code on inspection, including
-the two whose titles suggest otherwise (*Kaggle Biomed Dataset* is "exploration
-notes and quick-start scripts", *Data Source* is a scratch notebook).
+**It counts LIVE, from the profiles the cells link to** (`fetchArtifactCounts`):
+public datasets and models from `huggingface.co/api/{datasets,models}?author=`,
+and `public_repos` from `api.github.com/users/azzindani`. Each number is the
+one the page behind its link shows. It used to count the manifest's
+`type: "repo"` entries, which went stale as soon as work was published faster
+than `posts.json` was edited: it read **27 / 7 / 20 against 71 / 9 / 52** on the
+profiles (2026-12-18). Anonymous calls return public work only, so the count is
+public by construction; a `private` entry in the HF list is filtered anyway.
+The GitHub figure includes the profile-README repo, because the profile's own
+count does.
+
+- **The manifest count is the per-cell FALLBACK** — an API down, slow (6s
+  abort) or rate-limited (GitHub allows 60 anonymous calls an hour per
+  address) shows what the site itself lists rather than a dash.
+- **A complete answer is cached for an hour** in `localStorage`
+  (`artifact_counts`); a partial one is not, so a failed source is retried on
+  the next visit.
+- **The e2e tests stub both APIs**, one answering and one failing, so they
+  never depend on the network.
+- This sandbox cannot reach huggingface.co, so the live HF count was first
+  verified on the deployed site, not locally.
+
+The fallback splits by what the thing IS, and host is only a proxy for it.
+HuggingFace separates datasets from models in the URL; GitHub does not, and it
+carries datasets too. So an entry may declare `artifact` to override the guess.
+Nothing needs the tag today: all 20 GitHub repos in the manifest read as code
+on inspection, including the two whose titles suggest otherwise (*Kaggle Biomed
+Dataset* is "exploration notes and quick-start scripts", *Data Source* is a
+scratch notebook). The live GitHub count cannot make that distinction at all:
+it is the profile's own number.
 
 **Stage 6 keeps orchestration OUT of its own list, and that is the point.**
 The row is automation, chatbot, agent, agentic — four answers to how much of

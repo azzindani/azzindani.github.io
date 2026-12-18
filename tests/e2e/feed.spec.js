@@ -219,13 +219,34 @@ test('landing hero reveals its content', async ({ page }) => {
     await expect(page.locator('.lp-hero-title.in-view')).toBeVisible({ timeout: 10000 });
 });
 
-test('landing stats fill in from the post manifest', async ({ page }) => {
+// Stage 8 counts live from the two profiles. Both are stubbed so the tests
+// never depend on the network, and each starts with an empty localStorage, so
+// nothing is served from the hour-long cache.
+const hfList = (n, extra = []) => JSON.stringify(
+    Array.from({ length: n }, (_, i) => ({ id: `Azzindani/r${i}`, private: false })).concat(extra));
+
+test('landing stats count live from the HuggingFace and GitHub profiles', async ({ page }) => {
+    await page.route('https://huggingface.co/api/datasets?**', r =>
+        r.fulfill({ contentType: 'application/json', body: hfList(71, [{ id: 'Azzindani/hidden', private: true }]) }));
+    await page.route('https://huggingface.co/api/models?**', r =>
+        r.fulfill({ contentType: 'application/json', body: hfList(9) }));
+    await page.route('https://api.github.com/users/azzindani', r =>
+        r.fulfill({ contentType: 'application/json', body: JSON.stringify({ public_repos: 52 }) }));
     await page.goto('/');
-    await page.waitForLoadState('networkidle');
-    const values = await page.locator('.lp-stat-value').allTextContents();
-    expect(values.length).toBe(3);
-    // Placeholder em-dashes must have been replaced by real counts.
-    expect(values.every(v => /^\d+$/.test(v.trim()))).toBe(true);
+    // A private repo in the list is never counted.
+    await expect(page.locator('.lp-stat-value')).toHaveText(['71', '9', '52']);
+});
+
+test('landing stats fall back to the manifest when the profiles cannot be read', async ({ page }) => {
+    await page.route('https://huggingface.co/api/**', r => r.abort());
+    await page.route('https://api.github.com/users/**', r => r.fulfill({ status: 403, body: '{}' }));
+    await page.goto('/');
+    const values = page.locator('.lp-stat-value');
+    await expect(values).toHaveCount(3);
+    // Placeholder em-dashes must have been replaced by the manifest's counts.
+    await expect(values.first()).toHaveText(/^\d+$/, { timeout: 10000 });
+    const texts = await values.allTextContents();
+    expect(texts.every(v => /^\d+$/.test(v.trim()))).toBe(true);
 });
 
 test('topic ticker duplicates its track for a seamless loop', async ({ page }) => {

@@ -1433,33 +1433,73 @@ async function renderLandingPage() {
     return setupLandingScroll();
 }
 
-// Stage 8 — what was given away, counted from the real manifest and linking
-// out to where it actually lives. Fills in asynchronously so the landing page
-// paints immediately.
+// Stage 8 — what was given away, counted LIVE from the two profiles the cells
+// link to. Fills in asynchronously so the landing page paints immediately.
 //
-// It counts ARTIFACTS, not projects, and the distinction is the whole point of
-// the stage. `projects` is 64 and ten of those are posts ABOUT work that is not
-// published as a repo — a number that would overclaim under a heading about
-// contribution. Only `type: "repo"` entries are counted, and those are public
-// by construction: the site renders them by fetching their README through the
-// public API, so an unpublished one could never appear here at all.
+// Each number is the one the page behind its link shows: public datasets and
+// models on HuggingFace, public repositories on GitHub. It used to count the
+// `type: "repo"` entries in posts.json, and that went stale the moment work was
+// published faster than the manifest was edited — it read 27 / 7 / 20 against
+// 71 / 9 / 52 on the profiles. Both APIs return public work only when called
+// without a token, so the count is public by construction, which is what a
+// heading about contribution needs.
 //
-// The split is by what the thing IS. Host is a good enough proxy for two of the
-// three — HuggingFace separates datasets from models in the URL — but not for
-// GitHub, which carries datasets too. So an entry may declare `artifact` and
-// override the guess. Tag any dataset you put on GitHub, or it is silently
-// counted as code.
+// The manifest count is still the FALLBACK, per cell: if an API is down, slow
+// or rate-limited (GitHub allows 60 anonymous calls an hour per address) the
+// cell shows what the site itself lists rather than a dash. Results are kept
+// for an hour in localStorage, so returning to the landing page, or a reader
+// on a shared address, does not spend calls.
+//
+// The fallback splits by what the thing IS. Host is a good enough proxy for two
+// of the three — HuggingFace separates datasets from models in the URL — but
+// not for GitHub, which carries datasets too. So an entry may declare
+// `artifact` and override the guess.
 const ARTIFACT_LINKS = {
     dataset: 'https://huggingface.co/Azzindani',
     model:   'https://huggingface.co/Azzindani',
     code:    'https://github.com/azzindani',
 };
+const ARTIFACT_COUNT_TTL = 60 * 60 * 1000;
+const ARTIFACT_COUNT_KEY = 'artifact_counts';
 
 function artifactKind(post) {
     if (post.artifact) return post.artifact;
     const url = post.repo || '';
     if (!url.includes('huggingface.co')) return 'code';
     return url.includes('/datasets/') ? 'dataset' : 'model';
+}
+
+// One count per kind, or null where that source could not be read.
+async function fetchArtifactCounts() {
+    try {
+        const c = JSON.parse(localStorage.getItem(ARTIFACT_COUNT_KEY) || 'null');
+        if (c && Date.now() - c.at < ARTIFACT_COUNT_TTL) return c.counts;
+    } catch { /* unreadable cache: fetch */ }
+
+    const getJson = async (url) => {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 6000);
+        try {
+            const r = await fetch(url, { signal: ctl.signal });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return await r.json();
+        } finally { clearTimeout(timer); }
+    };
+    const hfCount = (type) =>
+        getJson(`https://huggingface.co/api/${type}?author=Azzindani&limit=1000`)
+            .then(list => Array.isArray(list) ? list.filter(r => !r.private).length : null)
+            .catch(() => null);
+    const ghCount = getJson('https://api.github.com/users/azzindani')
+        .then(u => Number.isInteger(u.public_repos) ? u.public_repos : null)
+        .catch(() => null);
+
+    const [dataset, model, code] = await Promise.all([hfCount('datasets'), hfCount('models'), ghCount]);
+    const counts = { dataset, model, code };
+    // Cache only a complete answer, so a failed source is retried next visit.
+    if (dataset !== null && model !== null && code !== null) {
+        try { localStorage.setItem(ARTIFACT_COUNT_KEY, JSON.stringify({ at: Date.now(), counts })); } catch {}
+    }
+    return counts;
 }
 
 function renderLandingStats() {
@@ -1475,13 +1515,18 @@ function renderLandingStats() {
         cell('Code', c, ARTIFACT_LINKS.code);
     host.innerHTML = row('—', '—', '—');
 
-    ContentService.getPosts().then(posts => {
+    const manifest = ContentService.getPosts().then(posts => {
         const repos = posts.filter(p => p.type === 'repo' && p.repo);
         const n = (kind) => repos.filter(p => artifactKind(p) === kind).length;
+        return { dataset: n('dataset'), model: n('model'), code: n('code') };
+    }).catch(() => ({ dataset: '—', model: '—', code: '—' }));
+
+    Promise.all([fetchArtifactCounts(), manifest]).then(([live, local]) => {
         if (!document.getElementById('lp-stats')) return;   // route changed
-        host.innerHTML = row(n('dataset'), n('model'), n('code'));
+        const v = (k) => live[k] ?? local[k];
+        host.innerHTML = row(v('dataset'), v('model'), v('code'));
         host.querySelectorAll('.reveal').forEach(el => el.classList.add('in-view'));
-    }).catch(() => { /* leave the em-dashes in place */ });
+    });
 }
 
 // Stage 3 — the five eras of capacity, as stacked bands. Hand-rolled inline
