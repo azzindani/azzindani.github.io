@@ -778,71 +778,55 @@ eyes and the lips, columns run down the nose. **The flow is what reads as a
 face.** Two versions before it did not have it and were rejected on sight: the
 traced front-view head (an egg with a knot of features in the middle), and an
 authored 3D head built from a parametric surface, whether triangulated or
-gridded, at three-quarter or near profile.
+gridded, at three-quarter or near profile — a parametric surface has no eye
+sockets, nose or lips to flow round.
 
-**Extracted from a reference image the site owner supplied**, by
-`tools/trace-face.py` (Python, dev-only: scikit-image, skan, OpenCV). The
-reference is NOT in the repo; the source carried a stock watermark, so check
-its licence before treating the data as cleared. 820 vertices / 1161 edges,
-and the tool's output is byte-identical between runs.
+**Built from a real 3D face mesh**, by `tools/make-face.js`, from MediaPipe's
+canonical face model — vendored in `tools/data/` with its Apache-2.0 licence,
+so the shipped data carries no provenance question. 468 vertices / 940 edges,
+byte-identical between runs. Three steps:
 
-Three versions, and why each was replaced:
+- **Open the eyes and the mouth.** The model closes them with triangles whose
+  three corners all sit on one lid or inner-lip contour (`OPENINGS`, MediaPipe
+  landmark indices); dropping those leaves the openings the rings run round.
+- **Pair triangles into quads.** Triangles read as a low-poly model, not as a
+  face mesh's rows and columns. Each interior edge is scored by the quad its
+  two triangles would make — worst corner off 90 degrees plus half the fold
+  across the edge, in 3D — and removed greedily, best first, each triangle
+  used once, up to `QUAD_MAX` (45). 382 quads from 852 triangles; the rest
+  stay triangles, because a forced quad across a crease reads worse.
+- **Turn it three-quarter on** (`YAW` -35, `PITCH` 8) and project
+  orthographically — the canvas applies its own perspective.
 
-- **Straight edges between junctions** (`trace-mesh.js`, deleted), then
-  planarised. Held on the open cheek and forehead; turned the eyes, lips and
-  nose into a triangulated tangle, because there the reference's lines are
-  2-3 source pixels apart and straight chords across them cross each other.
-- **Runs of ink.** A Sato ridge filter at 6x, which keeps adjacent lines apart
-  where thresholding merges them, then the skeleton's runs as the wires, each
-  smoothed and simplified into degree-2 vertices. The rows and columns became
-  the reference's own curves. The dense features were still knots — the
-  owner circled the far eye and the nose/mouth — and that is a RESOLUTION
-  limit, not a tuning one: the source is 225px wide and those lines are
-  closer than the ink is thick. No threshold recovers them.
-- **Fitted where the trace cannot reach** (shipping). The eyes, the nostril
-  and the mouth are each loops round a slit, the standard edge flow of a face
-  mesh, so `FEATURES` places a ring model (centre, half-length, half-height,
-  angle, bend, ring step) at a starting guess read off the reference and
-  Nelder-Mead moves it onto the ridge response, scoring only points inside
-  the silhouette (the far eye is half behind the nose). The column down the
-  nose's profile is `STRIP`: the silhouette edge plus the offsets from it at
-  which the ridge response peaks. Each replaces the trace inside it, and every
-  traced line that reaches one is CUT at its boundary and carried across as a
-  spoke — in a quad mesh the lines that reach a loop system are its spokes, so
-  the join is topologically right rather than a patch. The strip goes in
-  first, so the features cut and join it like any traced line, except the
-  silhouette edge itself, which runs through unbroken.
-
-Two cleanups that each broke something the first time:
-
-- **Dropping short rungs** untangles a crowded trace, and applied everywhere it
-  took the near eye's spokes too. It is gated on crowding (`--crowd-n` run
-  midpoints within `--crowd-r`) and never touches a fitted run — which needed
-  the fitted runs tracked by identity, and a later feature's install was
-  silently re-copying every array and losing the marks.
-- **Rejoining runs through degree-2 nodes** gives whole curves to smooth, and
-  joined two runs meeting at a U-turn into a sawtooth. It joins only where the
-  line continues (turn under ~70 degrees).
+**Three traced versions came first and all three were rejected**, from a
+225px stock preview the site owner supplied: straight edges between junctions
+(the eyes, lips and nose a triangulated tangle), runs of ink off a ridge
+filter (the rows and columns right, the features still knots), and fitted
+ring models where the trace could not reach (concentric targets for eyes, a
+comb for a mouth, a ruler down the profile). At that size the features are
+lines two or three pixels apart over the see-through back of the mask — a
+RESOLUTION limit no tuning recovers, and fitting shapes over it only drew what
+the fit assumed. A face is a 3D object; start from one. The tracer is in the
+history (`git log -- tools/trace-face.py`) if it is ever wanted for something
+with real resolution.
 
 **Depth on every wire** (`HEAD_MESH_D`, one digit per edge, 0 back .. 9
-front). The face is read as a shell nearest at `--near` — on the nose side of
-the cheek, because in three-quarter view the nose is the nearest thing on a
-face; the first placement on the cheek drew the nose profile as a hairline —
-and falling off like a sphere. Lines the source draws FAINT are the far side
-seen through the mask and go to the back, except inside a fitted system, where
-the ink is a blur of front and back and says nothing. `drawJunctionWires`
-strokes one path per digit: width from `JUNCTION_WIDTH_BACK` (0.22) of the
-front's ~2px, alpha from `JUNCTION_ALPHA_BACK` (0.25). Width carries the depth
-more than alpha does — a faded line reads as dirt, a thin one as distance.
+front), and it is the mesh's REAL depth: the rotated z of the edge's midpoint,
+spread over 1..9. An edge whose faces all look away, or that is covered at
+two of three sample points by a nearer front face — the far cheek behind the
+nose — is 0. `drawJunctionWires` strokes one path per digit: width from
+`JUNCTION_WIDTH_BACK` (0.22) of the front's ~2px, alpha from
+`JUNCTION_ALPHA_BACK` (0.25). Width carries the depth more than alpha does — a
+faded line reads as dirt, a thin one as distance.
 
-**It has more vertices than cells: `GRAPH_FIGURES.junctions`.** 820 vertices
+**It has more vertices than cells: `GRAPH_FIGURES.junctions`.** 468 vertices
 against ~110 bio cells, and no node budget can be raised to meet it —
 `NEURON_COUNT` is capped by stage 0's O(n^2) wiring. So:
 
 - `buildGraphShape` picks cell vertices by farthest-point sampling
   (deterministic, starting nearest the centroid) **from the real junctions
   only** — degree 3 and up, and not at the back. A degree-2 vertex is a point
-  along a traced curve, and a cell there sits in the middle of a line. Cells
+  along a curve, and a cell there sits in the middle of a line. Cells
   come first so a slot IS its vertex index; the rest are `junctions`.
 - `drawJunctionWires` draws EVERY edge of the figure, cell-to-cell ones
   included, so the whole mesh takes one depth treatment; the wire loop draws a
@@ -850,7 +834,7 @@ against ~110 bio cells, and no node budget can be raised to meet it —
 - **The mesh floats as one surface** (`junctionWaveX/Y`, `JUNCTION_WAVE`): a
   slow travelling wave in figure space that cells and bare vertices both ride.
   Per-vertex orbits, as the formed cells of other figures use, would bend
-  every traced curve into a zigzag.
+  every row and column of the mesh into a zigzag.
 - A junction figure's structured wires are straight (`drawWirePathRaw`), or the
   bio curve would not meet the straight junction wires beside it.
 - **Everything scales with the drawn size.** The cell COUNT follows the drawn
@@ -1797,9 +1781,6 @@ pure helpers here** so they're testable in Node without jsdom.
 - `package.json` carries dev-only deps — including `playwright`, which
   `tools/*.js` use for screenshots and probes and which nothing ships.
   `npm test` runs unit; `npm run e2e` runs Playwright; `npm run check` runs both.
-- `tools/trace-face.py` is the one Python tool, and its deps (scikit-image,
-  skan, OpenCV) are pip-installed by hand when the face is re-traced — they
-  are not in any manifest, CI never runs it, and nothing it needs ships.
 - CI: `.github/workflows/ci.yml` runs both on push & PR. Caches `~/.npm`.
 - **Do not** add runtime npm deps. The site must remain a zero-build static
   bundle.
