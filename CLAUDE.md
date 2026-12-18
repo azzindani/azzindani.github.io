@@ -532,7 +532,7 @@ Stages 1 and 5 are not line work. They are **node-and-edge graphs assembled out
 of the neurons themselves** — the cells sit on the nodes, `formEdges` supplies
 the wiring, and nothing is stroked for either. There is no offscreen shell,
 because there is no static line work left in the file at all.
-Stage 1 is a brain in lateral view, stage 5 a head in front view, and both
+Stage 1 is a brain in lateral view, stage 5 a face mask in three-quarter view (see "The face mesh (stage 5)"), and both
 run through `buildGraphShape` — the entry in `GRAPH_FIGURES` carries the levels,
 the fit constants, whether to mirror, and the cell size.
 
@@ -637,6 +637,12 @@ the lit pixels. That looked exactly like a down/up formation mismatch
 (15951-16500 down against 7968-8037 up) and was machine contention — every
 stage was slow in that run, including ones that draw no graph. Re-measure
 before believing it.
+
+(Everything from here to "The arm graph" describes the FRONT-VIEW head stage 5
+used to draw. It has been replaced by a face mesh with junctions — see "The face
+mesh (stage 5)" below. The notes stay because `sizeByEdge`, the neurite
+allowance and the wire taper are still in the engine and still documented by
+them; no figure turns them on today.)
 
 **The head graph came from a different kind of source, and needed thinning
 rather than thickening.** `Wireframe-Head.svg` is real line geometry — polygons,
@@ -763,6 +769,51 @@ draw the same figure. A real side view needs a side-view wireframe SVG of the
 same kind — depth cannot be recovered from a front projection, and every
 attempt to lay a profile out by hand from the front head's landmarks produced
 something worse than the mesh it was derived from.
+
+### The face mesh (stage 5)
+
+Stage 5 is a face MASK in three-quarter view, mirrored to look at the copy: a
+quad mesh whose lines flow — rows arch over the brows, rings close round the
+eyes and the lips, columns run down the nose. **The flow is what reads as a
+face.** Two versions before it did not have it and were rejected on sight: the
+traced front-view head (an egg with a knot of features in the middle), and an
+authored 3D head built from a parametric surface, whether triangulated or
+gridded, at three-quarter or near profile.
+
+**Extracted from a reference image the site owner supplied**, by
+`tools/trace-mesh.js` from a 4x Lanczos upscale: vertices at skeleton
+junctions, an edge wherever the STRAIGHT segment between two vertices is ink
+the whole way, then planarised — shortest edges first, nothing that crosses a
+kept edge. A projected front surface has no crossings, so whatever crosses is a
+false edge through a dense region; that rule is what untangles the eyes,
+nostrils and lips. `trace-lineart.js` (follow the ink along runs) is the wrong
+tool for a mesh: at low resolution its runs break and the dense parts merge.
+400 vertices / 869 edges. The reference is NOT in the repo; the source carried
+a stock watermark, so check its licence before treating the data as cleared.
+
+**It has more vertices than cells, which is new: `GRAPH_FIGURES.junctions`.**
+400 vertices against ~110 bio cells, and no node budget can be raised to meet
+it — `NEURON_COUNT` is capped by stage 0's O(n^2) wiring. So:
+
+- `buildGraphShape` picks the cell vertices by farthest-point sampling
+  (deterministic, starting nearest the centroid), puts them first so a slot IS
+  its vertex index, and returns the rest as `junctions`. Edges keep the full
+  index space; an edge with an end past `pts.length` simply finds no neuron in
+  `buildConnections`.
+- `drawJunctionWires` draws every edge that touches a junction as ONE path and
+  one stroke. Junctions float on `junctionClock`, advanced like `pulsePhase`,
+  with the same 0.35 / 0.27 multiples as a formed cell, so a wire between a
+  cell and a junction never visibly stretches.
+- No signal runs on a junction wire. Cell-to-cell edges are rare at this
+  spacing, so the face carries few signals; that was accepted.
+- A junction figure's structured wires are straight (`drawWirePathRaw`), or the
+  bio curve would not meet the straight junction wires beside it.
+- **The cell count follows the drawn AREA** (`JUNCTION_REF_H`, 700px: the face
+  at 1440x900). A phone draws the face at half the height, and the full 110
+  cells on a quarter of the area buried the mesh in somata. Cells left without
+  a slot fade, as on stage 3.
+- Hairline wires (`wireWidth` 0.8, `wireAlpha` 1.15) and small cells (0.4):
+  here the mesh is the figure and the cells are what lives on it.
 
 ### The arm graph (stage 7)
 

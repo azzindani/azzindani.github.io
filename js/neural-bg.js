@@ -268,6 +268,11 @@ function createEngine(ENV) {
         // about 75px top and bottom at 900.
         HEAD_GRAPH_FIT_W: 0.40,
         HEAD_GRAPH_FIT_H: 0.78,
+        // A junction figure (GRAPH_FIGURES.junctions) places its full cell
+        // budget at this drawn height — the face at 1440x900 — and
+        // proportionally to its area below it, so a phone gets the same
+        // spacing of cells over the mesh rather than four times as many.
+        JUNCTION_REF_H: 700,
         // Both graph figures are centred low rather than on H/2: at the height
         // they fill, a figure centred in the viewport puts its crown under the
         // navbar.
@@ -336,61 +341,149 @@ function createEngine(ENV) {
         { bio: 1,     ai: 1,     bioX:  0, aiX: 0, shape: null },
     ];
 
-    // ── Head graph ──
+    // ── Head mesh ──
     //
-    // The same idea as the brain graph and the same machinery: stage 5 is a
-    // head assembled out of neurons, nodes and wires, with nothing stroked.
-    // Lifted from a low-poly head wireframe, which unlike the brain logo is
-    // real line geometry, so extraction was only welding shared endpoints:
-    // 89 nodes, 206 edges, one connected component.
+    // Stage 5 is a face MASK in three-quarter view: a quad mesh whose lines
+    // flow — rows arch over the brows, rings close round the eyes and lips,
+    // columns run down the nose and the cheeks. That flow is what makes a
+    // wireframe face read as a face; two earlier versions (a front-view
+    // low-poly head, then an authored 3D head) did not have it.
     //
-    // The coarse level is for the mobile budget and was NOT made by
-    // collapsing the shortest edges. That is the obvious way to thin a mesh
-    // and it is exactly wrong for a face, whose identity IS its short edges:
-    // eye rings, nostrils, lips go first and a blob with spikes is left.
-    // Ranking collapses by a 2D quadric instead — how far the local line
-    // work moves if two nodes merge — is cheap along a straight run and
-    // expensive at a corner, so the flat cranium and cheek panels thin out
-    // and the features hold. Even so, a face needs its full 89 nodes; 34 is
-    // a head, not a face.
-    // level 0: 34 nodes / 84 edges
-    const HEAD_GRAPH_XY0 =
-        '38.9 0.0 57.8 7.7 65.5 27.5 65.0 49.0 61.4 70.4 56.8 88.7 40.9 99.0 26.6 100.0 6.5 87.3 2.8 ' +
-        '69.1 0.0 47.9 0.0 27.2 8.5 7.8 21.3 0.5 23.3 13.7 42.0 13.6 32.4 27.5 9.5 22.8 8.2 39.3 56.0 ' +
-        '23.0 55.5 43.5 12.4 80.0 31.7 81.5 51.1 81.0 11.7 60.9 52.5 62.0 22.3 81.1 41.2 80.4 39.0 ' +
-        '69.1 26.0 68.8 30.4 52.3 14.2 46.8 28.5 42.8 40.5 45.5';
-    const HEAD_GRAPH_E0 =
-        '0 1 0 15 0 13 0 14 1 2 1 19 1 15 2 3 2 19 2 20 3 4 3 25 3 20 4 5 4 23 4 25 5 6 5 23 6 7 6 22 ' +
-        '6 23 6 27 7 22 7 8 7 21 7 26 8 9 8 21 9 10 9 21 9 24 10 11 10 31 10 24 10 18 11 12 11 17 11 ' +
-        '18 12 13 12 14 12 17 13 14 14 15 14 16 14 17 15 16 15 19 16 17 16 18 16 20 16 19 16 33 16 32 ' +
-        '17 18 18 32 18 31 19 20 20 33 20 25 21 24 21 29 21 26 22 26 22 27 22 29 23 25 23 28 23 27 24 ' +
-        '31 24 29 25 28 26 27 26 29 27 28 28 30 28 29 28 33 29 30 29 31 30 32 30 31 30 33 31 32 32 33';
-    // level 1: 89 nodes / 206 edges
-    const HEAD_GRAPH_XY1 =
-        '43.9 0.9 56.7 8.0 64.3 27.5 63.7 48.6 60.2 69.5 55.7 87.5 40.1 97.6 30.7 100.0 21.5 97.1 6.4 ' +
-        '86.1 2.7 68.2 0.0 47.4 0.0 27.2 8.3 8.1 20.9 1.0 32.4 0.0 22.8 13.9 41.2 13.9 31.8 27.4 9.3 ' +
-        '22.8 11.4 36.2 4.7 40.7 54.9 23.0 52.4 36.6 59.2 41.5 12.2 78.9 31.0 86.4 50.1 79.9 11.4 ' +
-        '60.2 51.4 61.3 24.6 81.9 18.5 79.3 25.8 79.4 36.4 79.6 37.3 82.4 43.7 80.0 40.2 68.4 37.5 ' +
-        '76.5 31.1 76.4 31.0 82.3 24.8 76.1 22.3 68.0 28.9 76.3 31.1 69.2 25.1 69.0 27.2 66.7 31.2 ' +
-        '66.7 35.2 66.7 37.3 69.2 33.2 76.4 31.5 52.3 35.1 53.6 11.4 38.7 7.3 47.4 24.7 40.9 15.4 ' +
-        '43.6 12.2 45.2 11.6 49.0 38.8 41.2 56.4 48.2 19.7 45.4 31.9 41.3 30.2 44.8 24.9 47.8 27.7 ' +
-        '53.5 52.4 39.2 51.3 46.1 48.0 44.1 38.4 48.2 43.9 45.9 32.7 44.7 31.1 79.6 13.5 49.3 13.5 ' +
-        '44.8 18.1 45.0 17.9 49.3 37.0 63.2 42.9 49.7 45.2 49.9 49.9 49.9 20.6 49.1 25.6 63.2 15.9 ' +
-        '49.3 45.2 45.4 50.2 45.4 50.2 49.9 51.6 49.4 47.2 49.8 15.6 49.6';
-    const HEAD_GRAPH_E1 =
-        '0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 10 10 11 11 12 12 13 13 14 14 15 0 15 14 16 15 16 15 ' +
-        '17 0 17 13 16 16 17 17 18 16 18 16 19 13 19 18 19 18 20 19 20 12 19 12 21 19 21 22 23 18 23 ' +
-        '18 22 22 24 2 24 2 22 1 22 1 17 17 22 9 25 8 25 8 26 6 26 6 27 5 27 10 25 25 28 10 28 4 27 4 ' +
-        '29 27 29 30 31 31 32 32 33 33 34 34 35 35 36 36 37 35 37 33 35 33 37 32 38 33 38 33 39 32 39 ' +
-        '37 38 38 40 31 40 31 41 32 41 30 32 30 39 34 39 41 42 42 43 43 44 41 44 41 45 43 45 43 46 46 ' +
-        '47 47 48 48 49 36 47 43 47 42 44 44 45 45 46 46 50 47 50 47 51 20 21 20 52 21 52 11 21 11 53 ' +
-        '21 53 20 54 52 54 52 55 21 55 21 56 53 56 28 53 28 57 53 57 23 58 23 24 3 24 3 59 24 59 54 ' +
-        '60 55 60 54 55 18 58 58 61 18 61 18 54 54 61 61 62 54 62 54 63 62 63 50 62 50 64 62 64 23 65 ' +
-        '24 65 24 66 66 67 24 67 65 67 58 67 58 65 67 68 58 68 58 69 58 70 61 70 68 70 51 68 51 70 59 ' +
-        '66 29 59 29 36 27 36 27 35 6 35 6 34 26 34 26 39 39 71 38 71 38 43 43 48 36 48 36 49 43 49 ' +
-        '11 28 28 41 25 41 25 31 8 31 8 30 26 30 7 26 57 72 72 73 73 74 74 75 72 75 50 70 50 51 51 76 ' +
-        '68 76 68 77 77 78 78 79 59 79 75 80 63 80 63 81 41 81 41 82 28 82 80 81 64 81 63 64 60 63 78 ' +
-        '83 83 84 84 85 29 86 3 29 29 87 36 87 36 76 76 87 45 64 45 81 81 88 55 56 76 77 45 50';
+    // Extracted from a reference wireframe the site owner supplied, by
+    // tools/trace-mesh.js: vertices at the skeleton's junctions, an edge
+    // wherever the STRAIGHT run between two vertices is ink the whole way
+    // (the brain's method, and the right one for a mesh of straight edges),
+    // then planarised — shortest edges first, nothing that crosses a kept
+    // one — which is what untangles the eyes, nostrils and lips.
+    //
+    // 400 vertices against a bio budget of ~110 cells, so this figure is the
+    // one that uses JUNCTIONS (GRAPH_FIGURES.junctions): cells sit on an even
+    // spread of the vertices and the rest of the mesh is drawn as wire through
+    // bare vertices. At 110 the mesh cannot be a face; at 400 it is.
+    //
+    // The source faces the viewer's left; `mirror` turns it toward the copy.
+    // 400 nodes / 869 edges
+    const HEAD_MESH_XY =
+        '9.4 41.2 8.5 41.2 8.5 45.4 8.5 46.3 27.3 7.3 28.2 7.3 23.5 49.5 24.4 49.5 33.6 51.5 33.7 ' +
+        '52.4 27.1 48.5 26.2 48.6 28.7 70.4 28.8 71.3 16.4 70.7 17.4 70.9 18.4 75.4 19.3 75.6 3.9 ' +
+        '48.0 4.8 48.3 29.5 84.8 30.4 84.5 15.1 84.5 15.9 85.1 7.1 44.3 6.3 44.9 10.9 54.8 11.1 ' +
+        '55.7 14.2 74.3 14.1 75.2 5.4 38.0 6.4 38.2 16.6 51.0 15.7 51.4 19.9 90.0 20.2 90.9 4.3 ' +
+        '44.9 5.1 45.5 14.9 92.6 14.3 93.4 17.4 96.7 16.5 97.3 4.0 49.0 27.9 79.5 28.0 80.5 6.9 ' +
+        '43.3 27.3 45.1 26.7 45.9 5.9 8.2 5.8 9.3 11.7 85.3 12.0 86.3 10.5 60.7 10.3 61.7 26.6 ' +
+        '47.0 0.7 28.2 1.7 27.8 5.2 47.3 16.9 87.4 17.3 88.4 14.7 94.4 7.0 46.5 7.6 47.4 13.4 ' +
+        '79.6 13.1 80.6 18.4 49.2 19.5 48.8 7.5 38.2 4.0 50.2 14.9 69.8 14.9 70.9 25.5 46.9 30.9 ' +
+        '85.5 30.0 86.2 16.6 82.4 15.7 83.0 4.5 39.2 4.6 40.3 43.8 47.5 43.9 48.6 7.7 39.3 40.8 ' +
+        '94.9 39.7 95.1 4.3 43.7 5.3 44.1 30.7 50.0 31.7 50.4 42.4 46.8 42.6 47.9 16.8 73.0 15.6 ' +
+        '73.3 26.2 68.3 25.2 68.8 32.9 50.5 11.7 71.2 11.3 72.3 13.8 69.8 19.6 69.0 19.8 70.1 7.9 ' +
+        '59.8 7.3 60.7 21.7 69.8 21.7 70.9 4.2 38.1 3.8 41.2 1.5 25.7 1.1 26.8 23.5 65.6 24.6 ' +
+        '66.0 32.8 49.3 11.4 44.4 12.0 45.5 43.7 46.3 44.8 46.0 29.6 49.6 41.9 48.8 27.8 46.4 8.3 ' +
+        '63.2 9.3 63.9 16.4 69.5 45.5 47.5 45.6 48.7 9.9 55.8 15.7 48.8 14.8 49.6 11.5 80.1 10.3 ' +
+        '80.0 15.3 75.1 34.4 43.8 34.2 45.0 12.9 84.2 13.5 85.2 26.1 65.5 25.9 66.7 24.5 69.8 ' +
+        '22.0 72.1 15.6 81.0 14.6 81.6 33.6 41.3 34.4 42.3 3.5 37.1 4.6 42.5 40.5 49.1 39.3 49.5 ' +
+        '9.0 59.2 23.3 68.6 23.2 69.9 22.0 68.5 55.1 20.5 56.2 21.2 9.9 46.3 10.6 47.3 8.5 61.6 ' +
+        '7.3 62.0 9.8 45.0 21.3 73.2 13.7 71.2 16.7 61.2 16.2 62.4 11.1 67.3 10.0 68.0 10.5 41.8 ' +
+        '8.5 14.6 7.3 15.1 13.5 49.6 13.1 73.0 12.6 74.2 27.7 74.7 27.7 76.0 47.6 80.0 46.4 80.5 ' +
+        '13.2 86.8 6.5 48.1 12.8 50.8 23.4 81.6 23.3 82.9 3.4 22.0 2.1 22.2 28.9 50.8 27.9 51.6 ' +
+        '30.1 48.3 26.9 41.0 28.2 41.3 7.9 48.7 26.3 70.7 26.6 72.0 2.4 38.3 3.0 39.5 23.1 71.3 ' +
+        '67.2 54.4 67.1 55.7 25.5 45.3 6.3 27.9 7.7 28.1 41.2 12.1 42.5 12.4 16.2 0.7 14.9 1.2 ' +
+        '3.1 27.8 37.9 49.5 13.6 42.8 12.8 43.9 7.2 40.7 14.1 83.0 44.7 50.3 43.3 50.2 25.5 86.3 ' +
+        '25.8 87.7 17.2 84.4 11.1 73.7 28.4 48.0 63.0 31.8 63.8 33.0 9.6 57.3 10.8 58.2 11.3 62.8 ' +
+        '8.3 68.3 8.0 69.7 11.7 42.7 25.3 83.2 25.2 84.8 23.5 99.8 22.0 100.0 64.8 65.2 64.2 66.6 ' +
+        '11.6 40.3 12.9 41.1 13.9 56.5 13.1 57.8 62.7 30.3 25.6 64.0 9.6 69.7 15.2 87.0 15.3 88.6 ' +
+        '11.8 52.0 18.1 98.1 18.0 68.9 15.5 79.4 15.4 90.2 9.6 21.1 8.0 21.2 18.5 86.5 19.3 87.9 ' +
+        '35.4 4.2 36.9 4.8 46.1 51.2 14.2 44.8 27.8 68.6 14.9 65.4 14.5 67.0 66.7 42.4 66.8 44.1 ' +
+        '11.8 78.5 6.5 63.5 41.8 43.2 40.5 44.2 18.3 82.8 11.8 48.5 20.9 67.2 30.4 97.9 31.7 99.0 ' +
+        '9.0 74.8 10.4 75.7 33.7 54.1 21.2 49.3 39.4 45.6 38.7 51.6 40.3 52.3 1.6 36.7 16.6 91.9 ' +
+        '17.0 93.7 14.1 52.2 46.6 45.5 47.8 47.3 47.5 49.1 16.0 44.8 0.0 33.4 1.9 33.5 27.1 83.0 ' +
+        '11.7 69.3 9.8 78.2 41.1 54.0 10.4 28.2 12.3 28.3 29.5 42.7 32.1 83.6 18.6 51.3 9.9 52.3 ' +
+        '13.8 47.7 53.0 88.8 51.4 89.9 9.2 65.9 64.1 68.6 13.3 54.6 5.4 57.6 5.6 59.6 33.7 98.7 ' +
+        '19.3 72.2 5.9 51.0 14.6 61.6 5.3 15.9 3.2 16.3 7.8 52.7 11.0 83.1 18.9 95.1 20.5 96.6 ' +
+        '20.8 64.9 7.0 65.9 33.5 86.2 32.2 88.2 22.4 47.3 14.7 28.3 20.6 52.6 30.3 45.0 19.0 80.4 ' +
+        '23.8 42.1 22.7 44.3 16.6 54.6 17.3 57.0 8.6 72.2 53.6 86.3 63.4 74.9 61.2 76.3 15.0 39.3 ' +
+        '15.8 41.8 17.1 78.5 63.9 44.5 4.1 30.5 69.8 46.9 69.9 49.8 50.4 49.9 37.2 93.6 64.7 71.5 ' +
+        '19.0 44.8 26.6 90.6 19.7 41.8 50.6 12.2 52.8 14.4 69.1 58.4 68.2 61.4 30.7 77.0 50.9 ' +
+        '46.5 60.6 44.7 60.8 34.3 66.5 34.9 48.9 53.0 7.9 4.3 10.0 7.0 35.5 83.1 63.8 54.7 8.1 ' +
+        '34.8 24.2 76.0 60.5 23.0 62.3 26.1 35.0 90.7 67.5 38.4 20.0 0.0 25.1 54.2 32.3 37.7 22.5 ' +
+        '57.3 21.3 60.9 60.2 53.2 37.5 87.2 41.3 88.3 28.2 94.5 57.4 84.7 47.2 89.5 49.1 84.0 ' +
+        '34.3 58.3 43.9 39.5 44.3 85.1 43.2 58.0 40.5 82.7 57.1 60.9 60.8 63.5 56.1 45.0 24.5 0.8 ' +
+        '28.9 60.8 14.8 34.6 60.3 81.2 55.3 51.1 47.9 29.9 45.2 34.3 18.2 5.6 54.2 39.7 51.5 25.5 ' +
+        '53.3 56.6 22.3 36.7 15.4 20.8 36.3 75.3 35.1 25.1 33.0 31.2 50.5 68.2 55.4 72.4 16.3 ' +
+        '14.0 54.7 79.1 38.3 19.0 42.9 73.3 39.0 66.3 23.6 22.4';
+    const HEAD_MESH_E =
+        '0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 ' +
+        '33 34 35 36 37 38 39 40 41 18 42 43 44 45 24 46 47 48 49 50 51 52 53 47 54 19 42 55 56 ' +
+        '57 19 58 59 39 60 61 62 63 64 65 66 31 67 42 68 69 70 71 54 72 73 74 75 76 77 78 79 67 ' +
+        '80 81 82 21 72 83 84 85 86 87 88 89 90 91 92 93 8 94 95 96 69 97 98 99 100 101 102 103 ' +
+        '76 77 104 105 106 107 108 109 93 110 111 112 113 114 85 88 115 106 56 47 116 86 93 117 ' +
+        '118 119 14 83 36 120 121 27 122 123 124 125 126 127 29 128 129 112 78 130 131 132 133 92 ' +
+        '134 102 135 136 137 138 139 140 103 141 83 84 25 142 143 144 99 145 146 30 103 147 145 ' +
+        '148 149 150 151 78 88 152 153 154 150 135 155 84 36 70 156 157 158 159 160 0 161 162 163 ' +
+        '164 124 165 166 167 168 169 170 51 171 100 153 146 134 62 172 164 173 174 175 176 177 ' +
+        '178 179 180 114 46 116 181 182 62 183 184 185 186 187 116 54 114 178 188 135 147 101 150 ' +
+        '3 189 190 25 37 191 47 192 193 154 2 194 195 196 197 112 87 102 188 56 198 28 127 143 ' +
+        '199 96 156 200 201 84 37 26 122 201 110 202 1 3 62 137 203 80 202 204 205 115 142 206 ' +
+        '207 208 23 95 209 210 10 211 212 106 55 213 214 53 215 216 217 57 18 88 79 108 133 146 ' +
+        '188 109 86 161 218 101 146 219 220 20 73 3 61 14 70 221 222 172 183 223 224 75 22 225 ' +
+        '226 57 172 227 228 229 211 76 187 122 213 119 69 220 206 139 128 230 132 30 76 100 152 ' +
+        '217 231 232 233 47 71 173 234 153 117 20 72 104 141 218 201 133 91 131 171 40 235 132 ' +
+        '108 209 166 96 70 2 150 166 28 236 97 237 136 233 238 239 240 113 120 87 78 152 117 241 ' +
+        '242 243 244 236 119 204 245 201 246 203 130 130 50 54 10 91 247 232 58 248 249 191 71 ' +
+        '250 251 252 125 165 28 79 121 153 253 119 15 140 186 203 75 79 205 61 172 210 180 254 ' +
+        '255 125 64 90 28 136 74 74 256 151 257 145 134 54 11 258 147 201 111 78 120 110 154 31 ' +
+        '80 259 260 261 262 41 235 160 231 218 110 141 84 64 137 69 14 9 263 66 264 180 85 103 ' +
+        '186 113 78 22 131 121 204 160 216 116 210 146 102 255 265 24 2 266 267 268 186 187 77 45 ' +
+        '84 25 61 269 270 131 50 152 53 37 57 166 29 33 271 84 24 103 187 147 146 203 22 117 253 ' +
+        '272 113 273 274 90 127 246 275 131 51 187 104 226 200 71 11 276 277 191 46 225 161 2 61 ' +
+        '278 219 279 94 280 126 267 281 241 58 156 165 115 205 282 283 218 200 85 178 210 114 182 ' +
+        '284 216 231 145 92 75 208 59 233 58 233 124 33 285 21 32 286 234 287 256 208 268 140 173 ' +
+        '271 288 164 101 98 120 79 289 290 99 152 280 252 63 125 252 63 95 165 213 144 200 246 ' +
+        '226 218 156 94 121 274 74 208 118 291 224 292 136 75 208 22 293 227 294 295 295 100 11 7 ' +
+        '247 12 134 184 79 115 214 144 171 232 175 219 296 260 65 286 23 232 98 297 68 298 257 ' +
+        '164 134 188 238 269 236 15 140 30 31 76 157 299 63 237 279 231 160 279 242 59 98 102 209 ' +
+        '262 144 52 54 210 300 301 287 302 288 257 37 61 303 130 163 300 27 213 199 266 159 279 ' +
+        '279 96 242 34 143 266 236 98 288 123 15 89 272 273 230 108 304 305 92 184 109 85 77 141 ' +
+        '24 61 288 124 133 92 303 50 52 152 124 32 258 97 130 22 154 111 97 101 297 155 52 215 ' +
+        '291 160 306 258 291 307 246 111 38 270 241 59 111 150 3 151 124 173 215 118 291 159 273 ' +
+        '120 13 185 264 6 94 165 308 309 270 60 14 89 15 297 63 137 95 166 310 264 111 151 123 32 ' +
+        '270 304 293 26 214 228 53 118 152 118 283 311 225 218 237 137 286 312 209 261 225 0 141 ' +
+        '45 284 313 257 173 314 256 238 38 91 184 293 27 274 245 310 6 3 183 27 214 65 32 131 232 ' +
+        '315 316 174 219 136 203 253 307 208 241 144 152 271 293 147 97 214 52 317 318 165 90 98 ' +
+        '15 96 94 89 127 291 216 280 125 80 0 298 302 22 232 66 286 31 202 184 13 262 280 217 319 ' +
+        '202 77 320 289 321 322 231 94 270 39 319 261 124 271 44 278 307 216 323 324 72 308 166 ' +
+        '262 202 45 42 298 133 247 319 95 287 26 102 297 10 114 297 89 306 107 31 77 231 319 161 ' +
+        '110 193 282 70 165 171 233 123 65 24 154 117 291 19 298 305 235 313 116 111 288 108 92 ' +
+        '27 228 325 136 10 178 251 326 198 327 180 109 89 16 249 96 278 20 328 329 274 330 185 ' +
+        '167 143 267 226 324 73 309 316 310 234 26 319 209 142 205 313 46 37 172 23 241 316 191 ' +
+        '331 82 292 332 285 308 246 288 295 153 275 333 324 275 207 334 310 7 127 16 117 307 270 ' +
+        '40 107 258 59 34 125 303 262 252 335 333 336 337 200 275 71 310 142 267 36 18 231 95 338 ' +
+        '339 168 340 155 17 341 273 126 303 255 87 198 192 293 228 265 87 181 315 161 154 277 268 ' +
+        '326 342 264 286 173 287 64 303 158 248 211 343 241 232 91 12 212 344 317 227 330 345 264 ' +
+        '312 190 338 310 66 33 317 45 154 346 347 258 236 245 345 227 318 259 296 308 73 266 281 ' +
+        '60 41 348 285 349 190 249 159 11 178 350 67 341 330 287 122 261 280 168 43 299 215 21 ' +
+        '308 351 168 132 247 278 21 177 105 59 269 13 167 352 353 32 317 354 331 344 355 332 321 ' +
+        '205 267 270 41 294 100 256 241 276 268 155 16 316 333 327 277 305 222 302 122 215 291 ' +
+        '309 354 356 196 179 357 340 43 255 112 127 325 0 154 286 317 358 138 359 360 299 248 324 ' +
+        '335 257 183 252 237 269 304 228 52 313 129 183 302 361 349 275 123 362 363 265 88 277 ' +
+        '140 155 351 295 253 174 278 29 252 33 293 364 259 7 179 357 359 171 238 365 320 80 225 ' +
+        '360 306 355 250 308 362 366 290 335 315 251 328 169 367 6 312 263 368 318 157 353 229 ' +
+        '369 254 334 364 248 159 20 206 362 354 20 220 127 237 235 222 166 252 170 367 346 48 333 ' +
+        '65 312 317 215 248 370 363 215 159 281 371 348 362 372 370 73 207 360 157 373 374 342 ' +
+        '375 314 174 374 224 315 46 356 376 67 225 240 176 149 352 377 230 185 351 199 8 178 8 ' +
+        '378 323 347 49 312 357 17 314 188 351 139 284 351 17 367 370 302 213 372 348 256 175 170 ' +
+        '370 322 379 367 320 266 8 199 93 330 380 44 285 351 43 339 223 109 199 381 382 174 256 ' +
+        '129 265 318 359 55 276 329 189 370 366 196 383 254 272 380 361 128 265 228 215 360 230 ' +
+        '375 341 382 369 55 277 182 138 302 294 312 318 384 375 372 363 385 381 351 174 345 386 ' +
+        '35 305 245 281 386 373 387 335 388 239 179 9 367 366 389 340 356 383 301 177 368 377 380 ' +
+        '386 13 340 229 344 365 289 363 366 309 334 375 380 148 385 311 378 277 350 387 181 179 ' +
+        '263 170 372 139 255 334 35 390 391 207 242 392 393 337 148 391 358 162 240 306 249 350 ' +
+        '225 363 331 193 350 350 378 394 388 393 395 240 193 396 390 397 389 206 241 82 296 321 ' +
+        '379 376 4 395 169 320 366 259 221 395 320 359 377 395 367 194 396 263 281 51 39 388 311 ' +
+        '197 347 345 371 197 346 378 387 354 364 340 348 347 162 394 162 243 5 376 383 336 195 ' +
+        '331 259 397 170 398 397 364 305 292 322 388 399 361 373 383 347 366 81 342 361 138 254 ' +
+        '244 194 389 372 329 338 187 18 343 384 383 394 355 328 371 368 129 88 392 397 383 4 368 ' +
+        '398 349 374 384 272 190 223 353 344 212 250 373 392 357 368 387 358 326 349 251 189 374 ' +
+        '393 382 384 343 326 339 332 393 169 149 229 376 243 337 352 358 369 399 390 371 392 391 ' +
+        '382 385 343 390 381 5 194 399 387 396 385 195 148 244 336 4 399 377 389';
 
     // ── Brain graph ──
     //
@@ -677,32 +770,22 @@ function createEngine(ENV) {
         },
         headGraph: {
             kind: 'bio',
-            raw: [[HEAD_GRAPH_XY0, HEAD_GRAPH_E0], [HEAD_GRAPH_XY1, HEAD_GRAPH_E1]],
+            raw: [[HEAD_MESH_XY, HEAD_MESH_E]],
             fitW: 'HEAD_GRAPH_FIT_W', fitH: 'HEAD_GRAPH_FIT_H',
-            // Cell size is per figure, not global. The head's median edge is
-            // 9.2 units against the brain's 16.8, so at the brain's 0.85 the
-            // somata overlap their own wires and the face turns to mush.
-            // 0.38 was set when the wires were WIRE_WIDTH_BASE thin; against
-            // WIRE_WIDTH_FORM the cells disappeared into their own wiring and
-            // stage 5 stayed the emptiest of the seven. Still well under the
-            // brain's 0.85 — the head's median edge is 9.2 units to the brain's
-            // 16.8, and at 0.85 the somata swallow the face.
-            scale: 0.48,
-            mirror: false,       // a front view has no handedness to correct
-            // ONE size for the whole figure is what buried the face. A single
-            // scale has to satisfy two opposite demands at once: the cranium
-            // and cheek panels are wide-open triangles that want a cell big
-            // enough to register, and the eye rings, nostrils and lips are
-            // built out of edges a third that length, where the same cell
-            // covers the feature it is supposed to describe. 0.48 split the
-            // difference and lost both — the outline read and the face did not.
-            //
-            // So size each cell by the edges that meet it (see nodeCellScales).
-            // Nothing moves: the coordinates are untouched and the graph is the
-            // graph. The big cells simply end up where there is room for them,
-            // which is the silhouette, and the features get cells scaled to the
-            // detail they carry.
-            sizeByEdge: true,
+            // More vertices than cells. Cells take an even spread of them and
+            // the rest are bare junctions the mesh's wire runs through — see
+            // buildGraphShape and drawJunctionWires.
+            junctions: true,
+            // Cells are spread evenly, so they all have room: one size — and
+            // a small one, because here the MESH is the figure and the cells
+            // are what lives on it. At the brain's size they read as noise
+            // over the features.
+            scale: 0.4,
+            // Faces the viewer's left in the source; turned toward the copy.
+            mirror: true,
+            // A reference wireframe is hairlines. 869 wires at the stroke the
+            // brain's 200 use would fill the face in solid.
+            wireAlpha: 1.15, wireWidth: 0.8,
         },
     };
 
@@ -729,6 +812,9 @@ function createEngine(ENV) {
         }
         let pick = def.levels[0];
         for (const lv of def.levels) if (lv.nodes.length <= count) pick = lv;
+        // A figure with junctions never needs a cell per vertex, so it always
+        // takes its densest level.
+        if (def.junctions) pick = def.levels[def.levels.length - 1];
         return { def, level: pick };
     }
 
@@ -785,6 +871,56 @@ function createEngine(ENV) {
         const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
         const sx = def.mirror ? -1 : 1;
         const at = (n, s) => ({ x: sx * (n.x - cx) * k, y: (n.y - cy) * k, z: 0, g: 1, s: s || 1 });
+
+        // Junctions: more vertices than cells. Pick `count` of them spread as
+        // evenly as possible (farthest-point sampling, deterministic), put
+        // those first so a cell's slot IS its vertex index, and return the
+        // rest as bare junctions. Edges keep pointing into the reordered list,
+        // so an edge with an end past pts.length runs to a junction; those are
+        // drawn by drawJunctionWires, and buildConnections simply finds no
+        // neuron for them.
+        if (def.junctions && count > 0 && g.nodes.length > count) {
+            // Cells stay one density whatever size the figure is drawn at.
+            // On a phone the face is half its desktop height, and all ~110
+            // cells on a quarter of the area buried the mesh in somata; the
+            // cells left without a slot simply fade, as on stage 3.
+            const area = Math.pow(bh * k / CFG.JUNCTION_REF_H, 2);
+            count = Math.max(1, Math.round(count * Math.min(1, Math.max(0.3, area))));
+            const N = g.nodes.length, P = g.nodes;
+            const d = new Float64Array(N).fill(Infinity);
+            let mx = 0, my = 0;
+            for (const n of P) { mx += n.x; my += n.y; }
+            mx /= N; my /= N;
+            let cur = 0, best = Infinity;
+            for (let i = 0; i < N; i++) {
+                const v = (P[i].x - mx) ** 2 + (P[i].y - my) ** 2;
+                if (v < best) { best = v; cur = i; }
+            }
+            const order = [], taken = new Uint8Array(N);
+            for (let k = 0; k < count; k++) {
+                order.push(cur); taken[cur] = 1;
+                let far = -1, fd = -1;
+                for (let i = 0; i < N; i++) {
+                    if (taken[i]) continue;
+                    const v = (P[i].x - P[cur].x) ** 2 + (P[i].y - P[cur].y) ** 2;
+                    if (v < d[i]) d[i] = v;
+                    if (d[i] > fd) { fd = d[i]; far = i; }
+                }
+                if (far < 0) break;
+                cur = far;
+            }
+            for (let i = 0; i < N; i++) if (!taken[i]) order.push(i);
+            const pos = new Int32Array(N);
+            order.forEach((v, i) => { pos[v] = i; });
+            const cells = order.length - (N - count);
+            const all = order.map(i => at(P[i], 1));
+            return {
+                pts: all.slice(0, cells),
+                junctions: all.slice(cells),
+                edges: g.edges.map(([a, b]) => [pos[a], pos[b]]),
+                scale: def.scale, sizeByEdge: false,
+            };
+        }
 
         // `s` is a per-cell multiplier on the figure's own scale, 1 where the
         // figure does not ask for it.
@@ -943,6 +1079,11 @@ function createEngine(ENV) {
     // Whether the held figure wants its short wires tapered — see WIRE_FINE_LEN
     // and the gate in updatePhase.
     let formWireFine = false;
+    // A figure with bare junctions (GRAPH_FIGURES.junctions): its shape entry
+    // while held, the neuron on each cell slot, and the clock the junctions
+    // float on — advanced like pulsePhase, so junctions and cells breathe at
+    // the same rate and a wire between the two never visibly stretches.
+    let formJunctionShape = null, formSlotNeuron = null, junctionClock = 0;
     const WIRE_FINE_LEN2 = CFG.WIRE_FINE_LEN * CFG.WIRE_FINE_LEN;
     // Lane offset the current figure is assembling in. The drawn shell and
     // the neurons inside it both read this, so they can never separate.
@@ -1434,6 +1575,14 @@ function createEngine(ENV) {
                       // taper, and the head is the only figure that wants either.
                       sizeByEdge: shape.sizeByEdge,
                       wireAlpha: def.wireAlpha, wireWidth: def.wireWidth };
+            if (shape.junctions) {
+                // Junction positions, placed exactly as the cells are, and the
+                // edges that touch one — the only ones drawJunctionWires draws.
+                const nc = shape.pts.length;
+                entry.junctions = shape.junctions.map(q => ({ x: q.x + dx, y: q.y + dy }));
+                entry.jEdges = shape.edges.filter(([a, b]) => a >= nc || b >= nc);
+                entry.cellCount = nc;
+            }
         } else if (name === 'network') {
             // A band across the whole viewport, with the copy below it — not a
             // figure in a lane. Edges are authored layer c -> layer c+1 and
@@ -1575,6 +1724,7 @@ function createEngine(ENV) {
         // that never asked for per-node sizing does not want its wires graded
         // by length either.
         formWireFine = !!(shape && shape.sizeByEdge);
+        formJunctionShape = (formEdges && shape.junctions) ? shape : null;
         // Per shape, not global: graph figures declare their own cell size.
         // Computed before the loop because each cell now scales off it.
         const fScale = (shape && shape.scale) || CFG.FORM_SCALE;
@@ -1680,6 +1830,7 @@ function createEngine(ENV) {
     // ── Update Neurons ──
     function updateNeurons(dt) {
         const halfW = W / 2 + 100, halfH = H / 2 + 100, halfD = CFG.DEPTH_RANGE / 2;
+        junctionClock += 0.02 * dt;
         for (const n of neurons) {
             n.x += n.vx * dt; n.y += n.vy * dt; n.z += n.vz * dt;
             n.pulsePhase += 0.02 * dt;
@@ -1720,6 +1871,7 @@ function createEngine(ENV) {
             for (let i = 0; i < neurons.length; i++) {
                 if (neurons[i].formIdx >= 0) slot.set(neurons[i].formIdx, i);
             }
+            formSlotNeuron = slot;
             for (const [from, to] of formEdges) {
                 const i = slot.get(from), j = slot.get(to);
                 if (i === undefined || j === undefined) continue;
@@ -1987,7 +2139,10 @@ function createEngine(ENV) {
     // Raw form takes coords directly (no proj-object alloc).
     function drawWirePathRaw(conn, ax, ay, bx, by) {
         ctx.beginPath();
-        if (conn.type === 'bio') {
+        // A junction figure is a mesh of straight edges, so its cell-to-cell
+        // wires stay straight too, or they would not meet the junction wires
+        // drawn beside them.
+        if (conn.type === 'bio' && !(conn.structured && formJunctionShape)) {
             const mx = (ax + bx) * 0.5 + (ay - by) * 0.1;
             const my = (ay + by) * 0.5 + (bx - ax) * 0.1;
             ctx.moveTo(ax, ay);
@@ -1996,6 +2151,53 @@ function createEngine(ENV) {
             ctx.moveTo(ax, ay);
             ctx.lineTo(bx, by);
         }
+        ctx.stroke();
+    }
+
+    // Wires that run to a bare junction (GRAPH_FIGURES.junctions). They have
+    // no neuron at one end or either, so they are not connections: no signal
+    // runs on them and buildConnections never sees them. All of them share one
+    // colour and one width, so they go out as ONE path and one stroke — 700-
+    // odd segments for the cost of a single draw call.
+    function drawJunctionWires() {
+        const shape = formJunctionShape;
+        if (!shape || !formSlotNeuron) return;
+        const t = Math.min(1, Math.max(0, (formAmount - 0.35) / 0.5));
+        const fade = t * t * (3 - 2 * t);
+        const alpha = Math.min(0.95, CFG.WIRE_ALPHA_FORM * formWireAlpha * fade
+            * bioPresence * tissueBoost);
+        if (alpha < 0.02) return;
+        const nc = shape.cellCount, J = shape.junctions;
+        const amp = CFG.FORM_FLOAT * formAmount;
+        const cx = W / 2 + formLaneX, cy = H / 2;
+        // Float each junction the way a formed cell floats round its target:
+        // same multiples, same clock rate, a fixed per-junction phase.
+        const jx = (k) => {
+            const ph = junctionClock + k * 2.39996;
+            return J[k].x + cx + Math.sin(ph * 0.35) * amp;
+        };
+        const jy = (k) => {
+            const ph = junctionClock + k * 2.39996;
+            return J[k].y + cy + Math.cos(ph * 0.27) * amp;
+        };
+        ctx.beginPath();
+        for (const [a, b] of shape.jEdges) {
+            let ax, ay, bx, by;
+            if (a < nc) {
+                const i = formSlotNeuron.get(a);
+                if (i === undefined) continue;
+                ax = projSx[i]; ay = projSy[i];
+            } else { ax = jx(a - nc); ay = jy(a - nc); }
+            if (b < nc) {
+                const i = formSlotNeuron.get(b);
+                if (i === undefined) continue;
+                bx = projSx[i]; by = projSy[i];
+            } else { bx = jx(b - nc); by = jy(b - nc); }
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+        }
+        ctx.strokeStyle = rgba(CFG.COLOR_BIO, alpha);
+        ctx.lineWidth = CFG.WIRE_WIDTH_FORM * formWireWidth;
         ctx.stroke();
     }
 
@@ -2143,6 +2345,8 @@ function createEngine(ENV) {
             }
             drawWirePathRaw(conn, sax, say, sbx, sby);
         }
+
+        drawJunctionWires();
 
         // ── Severed wires ──
         // On a phase rupture every bio↔ai wire is cut. Each stub retracts from
