@@ -1219,8 +1219,12 @@ ticker) is CSS-only for the same reason.
 
 ### Section settling
 
-Stages align to the middle of the screen once scrolling has **stopped**, in
-`setupLandingScroll` — not with `scroll-snap-type`.
+On a desktop, **the wheel and the page keys turn the page** (see "Wheel and
+key paging" below). The settle described first here is now the fallback for
+every other kind of scroll — a scrollbar drag, a middle-click autoscroll,
+Home/End — and the history of how it got its shape. Stages align to the middle
+of the screen once scrolling has **stopped**, in `setupLandingScroll` — not
+with `scroll-snap-type`.
 
 CSS scroll snap was implemented first and had to be taken out. It re-snaps on
 every discrete wheel event, and a mouse wheel sends exactly that: unphased,
@@ -1309,12 +1313,78 @@ Four things it also has to get right:
   unreachable — measured resting at 5456 of 5704 with the footer off-screen.
 - **Ignore the scroll events the glide itself fires**, or it reschedules
   forever. The `settling` flag covers the animation.
-- **Any wheel, touch or key cancels a settle in flight**, in-flight rAF
-  included, so it can never fight someone who has started scrolling again.
+- **Any touch, and any wheel or key the paging leaves alone, cancels a
+  settle in flight**, in-flight rAF included, so it can never fight someone who
+  has started scrolling again. A wheel or key that turns a page takes the glide
+  over instead (below).
+- **A stage taller than the screen is read freely.** Between its top rest and
+  its bottom the settle does nothing (`insideTallStage`), or it would yank a
+  reader back to the stage top.
 
 Disabled under `prefers-reduced-motion`, and it lives inside
 `setupLandingScroll` so `Cleanup` removes it with the route — `html` is the
 scroll container for every page, and the feed must not settle.
+
+#### Wheel and key paging
+
+**The settle could only ever correct a scroll after the fact, and that WAS the
+lag.** A wheel notch moved the page natively, the browser animated it,
+`scrollend` fired, and only then did the glide carry the page the rest of the
+way: move, stop, move again. Measured at 1440x900, sampling the painted scroll
+position every frame from the centre of stage 4:
+
+| gesture | stalls before | after | at rest, before | after |
+| --- | --- | --- | --- | --- |
+| one notch | 1 (67ms) | 0 | 657ms | 693ms |
+| trackpad swipe, 40 decaying deltas | 32 | 0 | 1931ms | 695ms |
+| three notches 450ms apart | 72 (167ms) | 0 | 1611ms, 2 pages | 1707ms, 3 pages |
+| a notch, then one back 250ms later | 2 | 0 | ends a page DOWN | back where it began |
+
+Peak speed went from 100-147px/frame (the browser's own wheel animation) to
+32-45, and the first frame moves 22-29ms after the input against 15-31 for
+native scrolling.
+
+So a desktop wheel no longer scrolls the landing page; a non-passive `wheel`
+listener cancels it and starts one glide straight to the next stop:
+
+- **A gesture is a burst** of wheel events with no gap over `WHEEL_GAP_MS`
+  (200), and it turns ONE page once `WHEEL_MIN_PX` (6) has arrived. The rest of
+  it is absorbed — that is what stops a trackpad's momentum tail turning three
+  pages for one swipe.
+- **A gesture earns a second page two ways, both deliberate.** A reversal turns
+  at once. A wheel still spinning at full size once the glide is
+  `WHEEL_CHAIN_AT` (0.62) of the way there turns again — notches stay as big as
+  the burst's biggest, while a momentum tail has decayed far below it by then.
+- **A turn counts from where a glide in flight is GOING**, so a chained turn
+  goes one stop further rather than back to the one it is passing; a reversal
+  counts from where the page is.
+- **The glide is a quintic Hermite from the page's current position AND
+  speed** (`glideTo`'s `v0`, read back by `glideVelocity`). From rest a turn
+  starts at 1.4x its average speed and eases out, so it answers the input at
+  once rather than easing in from nothing. Chained or reversed it keeps the
+  speed it had — jumping to a fresh start speed measured as a kick from 20 to
+  49px/frame in a single frame. With `v0 = 0` it is exactly the old quintic
+  smoothstep, so the settle is unchanged.
+- **The first step is taken in the input handler, one frame in**, and the
+  animation frame that follows within 8ms is skipped. Chrome delivers a wheel
+  event after that frame's callbacks, so waiting for rAF cost 41-45ms before
+  anything moved; stepping in the handler without the skip moved the page twice
+  in one frame, 31px then 1px, a hitch at the start of every turn.
+- **Measure what is PAINTED.** A probe that reads `scrollY` from its own rAF
+  callback runs before the glide's and sees every position a frame late, which
+  reads that skipped frame as a stall that is not on screen. Read it after the
+  frame instead (rAF, then a `MessageChannel` message).
+- **Tall stages get stepping stops** (`pageStops`): its top, then steps of at
+  most `TALL_STEP` (0.82) of a screen down to its bottom, so a turn never skips
+  the end of a stage. Verified at 1200x560, where stages 1 and 5 are 673 and
+  589px tall.
+- **Keys page the same way**: arrows, PageUp/PageDown, space and shift+space.
+  A held key turns again only once the glide has landed. Home/End stay native
+  and fall to the settle.
+- **Left to the browser:** pinch-zoom (`ctrlKey`), horizontal gestures, an
+  element under the pointer that can still scroll itself that way, typing, a
+  space that would press a focused control, an open `[aria-modal]` (the
+  command palette), reduced motion, and touch screens, which keep native snap.
 
 **Touch screens do not use any of this: they snap natively.** On a phone the
 glide WAS the stutter. Traced frame by frame with real touch input on a

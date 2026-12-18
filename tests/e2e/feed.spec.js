@@ -339,6 +339,49 @@ test('one wheel notch carries the landing page to the next stage', async ({ page
     expect(Math.abs(offset)).toBeLessThan(3);
 });
 
+// Where stage i rests, as an offset from the page's scroll position.
+const stageOffset = (page, i) => page.evaluate((i) => {
+    const r = document.querySelectorAll('.lp-stage')[i].getBoundingClientRect();
+    return Math.round(r.top + r.height / 2 - innerHeight / 2);
+}, i);
+
+test('a trackpad swipe turns exactly one page, momentum and all', async ({ page }) => {
+    // The wheel turns the page rather than scrolling it, and the rest of the
+    // gesture is absorbed: forty decaying deltas is one swipe, not three pages.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('.lp-hero')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(500);
+    await page.mouse.move(720, 450);
+    let d = 14;
+    for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, d); d *= 0.93; await page.waitForTimeout(16); }
+    await page.waitForTimeout(1200);
+    expect(Math.abs(await stageOffset(page, 1))).toBeLessThan(3);
+});
+
+test('reversing the wheel mid-turn comes straight back', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('.lp-hero')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(500);
+    await page.mouse.move(720, 450);
+    await page.mouse.wheel(0, 100);
+    await page.waitForTimeout(250);
+    await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('PageDown turns the landing page one stage', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('.lp-hero')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(500);
+    await page.keyboard.press('PageDown');
+    await page.waitForTimeout(1200);
+    expect(Math.abs(await stageOffset(page, 1))).toBeLessThan(3);
+});
+
 test.describe('on a touch screen', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 

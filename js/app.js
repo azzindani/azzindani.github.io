@@ -1750,6 +1750,9 @@ function setupLandingScroll() {
     const SETTLE_MIN_MS = 260;
     const SETTLE_MAX_MS = 600;
     let settleTimer = 0, settleRaf = 0, settling = false;
+    // The glide in flight, so a new one can start from where it is AND how
+    // fast it is going (see glideTo).
+    let glide = null;
 
     const stopPositions = () => {
         const half = window.innerHeight / 2;
@@ -1776,47 +1779,71 @@ function setupLandingScroll() {
         return stops;
     };
 
-    // Ease the page to `target` ourselves rather than with `behavior: 'smooth'`.
-    // Smooth scrolling picks its own duration, so the peak speed rises with the
-    // distance — a 240px correction measured 105px per frame, which is what
-    // read as the page being yanked.
+    // Ease the page to `target` ourselves rather than with `behavior: 'smooth'`,
+    // which picks its own duration (the peak speed rises with the distance) and
+    // cannot be turned around mid-flight.
     //
-    // The curve is a quintic smoothstep, not the obvious cosine. Both start and
-    // end at zero velocity, but the cosine's *acceleration* jumps from 0 to
-    // pi^2*d/2T^2 the instant it starts and drops to nothing the instant it
-    // stops; you feel that as a tick at each end of an otherwise smooth move.
-    // 6t^5 - 15t^4 + 10t^3 has zero first and second derivative at both ends,
-    // so the motion is picked up and set down rather than switched on. It peaks
-    // 19% higher than the cosine for the same duration, which is what the
-    // longer SETTLE_MIN_MS/SETTLE_MAX_MS pay for.
+    // A QUINTIC HERMITE from where the page is, at the speed it is already
+    // moving, to the target at rest. Position, velocity and acceleration are
+    // all continuous at both ends, so the motion is picked up and set down
+    // rather than switched on — and when a new glide replaces one in flight
+    // (a reversal, a rail click mid-glide) it carries on from the old one's
+    // speed instead of stopping dead and starting again. From rest with no
+    // initial speed it is exactly the 6t^5 - 15t^4 + 10t^3 smoothstep the
+    // settle has always used. `v0` is px/ms.
     //
     // This rAF is transient and ends itself; it is not a second render loop.
     // `maxMs` is longer for a jump from the progress rail, which can cross the
     // whole page: at the settle's 600ms cap that would be thousands of pixels in
     // a blink.
-    const glideTo = (from, target, maxMs = SETTLE_MAX_MS) => {
+    const glideVelocity = (g, now) => {
+        if (!g) return 0;
+        if (g.t0 === null) return g.v0;                 // not yet on its first frame
+        const T = g.ms, s = Math.min(1, Math.max(0, (now - g.t0) / T));
+        const dh0 = -30 * s * s + 60 * s ** 3 - 30 * s ** 4;
+        const dh1 = 1 - 18 * s * s + 32 * s ** 3 - 15 * s ** 4;
+        return (g.from * dh0 - g.target * dh0) / T + g.v0 * dh1;   // dh3 = -dh0
+    };
+    const glideTo = (from, target, maxMs = SETTLE_MAX_MS, minMs = SETTLE_MIN_MS, v0 = 0, msOver = null) => {
+        if (settleRaf) { cancelAnimationFrame(settleRaf); settleRaf = 0; }
         const dist = target - from;
-        const ms = Math.min(maxMs, Math.max(SETTLE_MIN_MS, SETTLE_MIN_MS + Math.abs(dist) * 0.8));
-        const t0 = performance.now();
+        const ms = msOver || Math.min(maxMs, Math.max(minMs, SETTLE_MIN_MS + Math.abs(dist) * 0.8));
+        // A glide that starts MOVING (a page turn has a speed from the outset)
+        // takes its first step right here, one frame in, so the page answers in
+        // the frame the input arrived in. Waiting for the next animation frame
+        // instead cost a frame and a half: Chrome delivers a wheel event AFTER
+        // that frame's callbacks, so 41-45ms from notch to movement against
+        // 26 for a key. Any animation frame that lands within a few ms of that
+        // step is skipped — moving twice in one frame split its motion into
+        // 31px then 1px, a hitch at the start of every turn.
+        // A glide from rest (the settle) starts its clock on its first frame.
+        const lead = v0 ? 16.7 : 0;
+        const g = glide = { from, target, ms, v0, t0: null, at: -1 };
         settling = true;
-        const step = () => {
-            if (!settling) return;
-            const t = Math.min(1, (performance.now() - t0) / ms);
-            const e = t * t * t * (t * (t * 6 - 15) + 10);
+        const step = (now) => {
+            if (!settling || glide !== g) return;
+            if (g.t0 === null) g.t0 = now - lead;
+            if (now - g.at < 8) { settleRaf = requestAnimationFrame(step); return; }
+            g.at = now;
+            const s = Math.min(1, Math.max(0, (now - g.t0) / ms));
+            const s3 = s * s * s, s4 = s3 * s, s5 = s4 * s;
+            const h3 = 10 * s3 - 15 * s4 + 6 * s5;                // to the target
+            const h1 = s - 6 * s3 + 8 * s4 - 3 * s5;              // the initial speed
             // 'instant' is not optional: html carries scroll-behavior: smooth,
             // so a bare scrollTo would hand each of our frames back to the
             // browser's own easing and the two would compound.
-            window.scrollTo({ top: from + dist * e, behavior: 'instant' });
+            window.scrollTo({ top: from + dist * h3 + v0 * ms * h1, behavior: 'instant' });
             // Drive the phase from here too. Left to the scroll listener it
             // costs a frame to schedule and another for the canvas to draw it,
             // so through the whole glide the mesh trails the page it belongs to.
             const p = phaseFromScroll();
             bg.setPhase(p);
             markRail(p);
-            if (t < 1) settleRaf = requestAnimationFrame(step);
-            else { settleRaf = 0; settling = false; lastY = target; }
+            if (s < 1) settleRaf = requestAnimationFrame(step);
+            else { settleRaf = 0; settling = false; glide = null; lastY = target; }
         };
-        settleRaf = requestAnimationFrame(step);
+        if (lead) step(performance.now());
+        else settleRaf = requestAnimationFrame(step);
     };
 
     // ── Which way, not how near ──
@@ -1838,6 +1865,7 @@ function setupLandingScroll() {
     const settle = () => {
         if (reduceMotion.matches || nativeSnap || bounds.length < 2) return;
         const y = window.scrollY || window.pageYOffset;
+        if (insideTallStage(y)) return;     // reading a stage taller than the screen
         let prev = -Infinity, next = Infinity;
         for (const s of stopPositions()) {
             if (s <= y + 1) { if (s > prev) prev = s; }
@@ -1880,12 +1908,159 @@ function setupLandingScroll() {
     // who has started scrolling again.
     const cancelSettle = () => {
         settling = false;
+        glide = null;
         if (settleRaf) { cancelAnimationFrame(settleRaf); settleRaf = 0; }
         clearTimeout(settleTimer);
     };
-    window.addEventListener('wheel', cancelSettle, { passive: true });
+
+    // ── Wheel and key PAGING ──
+    // The settle above corrects a scroll after it has happened: the wheel moves
+    // the page natively, the browser animates that, scrollend fires, and only
+    // then does a second motion carry the page to its stop. Move, pause, move
+    // again — measured at 1440x900 as a 100ms dead stop in the middle of every
+    // notch and 35 stalls in one trackpad swipe, with the page coming to rest
+    // 0.7-1.9s after the gesture. However smooth each half is, that is lag.
+    //
+    // So on a desktop the wheel does not scroll the page; it TURNS it. The
+    // first wheel event of a gesture starts one glide straight to the next stop
+    // in its direction, and the rest of the gesture is absorbed — a trackpad's
+    // momentum tail would otherwise turn three pages for one swipe. A gesture
+    // is a burst of events with no gap over WHEEL_GAP_MS between them, and it
+    // ends early if the direction reverses.
+    //
+    // Two ways a gesture earns a SECOND page, both deliberate input: a mouse
+    // wheel still spinning once the glide is most of the way there (its notches
+    // stay as big as the burst's biggest), or a reversal, which turns at once
+    // and carries the glide's speed through the turn rather than stopping dead.
+    // A momentum tail decays well under the burst's peak inside a glide's
+    // length, so it never qualifies.
+    //
+    // Phones keep native snap (see above), and reduced motion keeps native
+    // scrolling with no paging at all. A pinch-zoom (ctrlKey), a horizontal
+    // gesture, a scroller of its own under the pointer and the command palette
+    // are all left to the browser.
+    const WHEEL_GAP_MS = 200;       // a pause this long ends a gesture
+    const WHEEL_MIN_PX = 6;         // ...and this much delta starts one
+    const WHEEL_CHAIN_AT = 0.62;    // a spinning wheel may turn again past here
+    const TALL_STEP = 0.82;         // inside a tall stage, page by this much of a screen
+
+    // The stops a page turn may land on: every settle stop, plus stepping
+    // stops down through any stage taller than the screen, so its bottom can be
+    // read instead of being skipped by a turn to the next stage.
+    const tallRange = (b, vh) => [b.top, b.top + b.height - vh];
+    const insideTallStage = (y) => {
+        const vh = window.innerHeight;
+        return bounds.some(b => {
+            if (b.height <= vh + 1) return false;
+            const [a, z] = tallRange(b, vh);
+            return y > a + 2 && y < z - 2;
+        });
+    };
+    const pageStops = () => {
+        const stops = stopPositions();
+        const vh = window.innerHeight;
+        for (const b of bounds) {
+            if (b.height <= vh + 1) continue;
+            const [a, z] = tallRange(b, vh);
+            const n = Math.ceil((z - a) / (vh * TALL_STEP));
+            for (let k = 1; k <= n; k++) stops.push(a + (z - a) * k / n);
+        }
+        return stops.sort((p, q) => p - q);
+    };
+    const stopBeyond = (y, d) => {
+        let best = null;
+        for (const s of pageStops()) {
+            if (d > 0 ? s > y + 2 && (best === null || s < best)
+                      : s < y - 2 && (best === null || s > best)) best = s;
+        }
+        return best;
+    };
+
+    // One page turn. A glide already heading this way counts from where it is
+    // GOING, so a second turn goes one stop further rather than back to the one
+    // it is passing; a reversal counts from where the page is.
+    const turnPage = (d) => {
+        const now = performance.now();
+        const y = window.scrollY || window.pageYOffset;
+        const g = glide;
+        const base = g && Math.sign(g.target - y) === d ? g.target : y;
+        const target = stopBeyond(base, d);
+        if (target === null) return false;
+        const dist = target - y;
+        const ms = Math.min(760, Math.max(460, 300 + Math.abs(dist) * 0.45));
+        // From rest, start at speed and ease OUT to the stop — 1.4x the average
+        // speed, which never accelerates past its first frame — so the page
+        // answers the input at once instead of easing in from nothing. If a
+        // glide is already moving, keep the speed it has: a chained turn that
+        // jumped to a fresh start speed measured as a kick (20 to 49 px/frame
+        // in one frame), and a reversal turns round rather than stopping dead.
+        // Only a glide that has nearly stopped is lifted to half a fresh start.
+        const vNow = glideVelocity(g, now);
+        const vFresh = 1.4 * dist / ms;
+        const v0 = !g ? vFresh
+                 : Math.sign(vNow) === d ? d * Math.max(Math.abs(vNow), 0.5 * Math.abs(vFresh))
+                 : vNow;
+        clearTimeout(settleTimer);
+        glideTo(y, target, 0, 0, v0, ms);
+        return true;
+    };
+
+    const pagingOff = () => reduceMotion.matches || nativeSnap || bounds.length < 2 ||
+        !!document.querySelector('[aria-modal="true"]:not([hidden])');
+    const ownScroller = (el, d) => {
+        for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+            if (el.scrollHeight <= el.clientHeight + 1) continue;
+            const oy = getComputedStyle(el).overflowY;
+            if (oy !== 'auto' && oy !== 'scroll') continue;
+            if (d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0) return true;
+        }
+        return false;
+    };
+
+    let wAt = 0, wDir = 0, wAcc = 0, wPeak = 0, wTurned = false;
+    const onWheel = (e) => {
+        if (e.ctrlKey || pagingOff()) { cancelSettle(); return; }
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+        const dy = e.deltaY * unit;
+        if (!dy || Math.abs(e.deltaX * unit) > Math.abs(dy)) return;
+        const d = Math.sign(dy), a = Math.abs(dy);
+        if (ownScroller(e.target, d)) { cancelSettle(); return; }
+        e.preventDefault();
+
+        const now = performance.now();
+        const fresh = now - wAt > WHEEL_GAP_MS || d !== wDir;
+        wAt = now;
+        if (fresh) { wDir = d; wAcc = 0; wPeak = 0; wTurned = false; }
+        wPeak = Math.max(wPeak, a);
+        if (!wTurned) {
+            wAcc += a;
+            if (wAcc >= WHEEL_MIN_PX) wTurned = turnPage(d) || true;
+            return;
+        }
+        // Already turned in this gesture: only a wheel still spinning at full
+        // size, once the glide is most of the way there, turns again.
+        const g = glide;
+        const far = !g || (now - g.t0) / g.ms >= WHEEL_CHAIN_AT;
+        if (far && a >= wPeak * 0.7 && a >= 20) turnPage(d);
+    };
+
+    const PAGE_KEYS = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 };
+    const onKey = (e) => {
+        let d = PAGE_KEYS[e.key];
+        if (e.key === ' ') d = e.shiftKey ? -1 : 1;
+        const t = e.target;
+        // Typing, and a space that would press a focused control, stay native.
+        const typing = t && t.closest && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) ||
+            (e.key === ' ' && t.closest('button, a, summary, [role="button"]')));
+        if (!d || typing || e.altKey || e.ctrlKey || e.metaKey || pagingOff()) { cancelSettle(); return; }
+        if (ownScroller(t, d)) { cancelSettle(); return; }
+        e.preventDefault();
+        if (!e.repeat || !glide) turnPage(d);
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('touchstart', cancelSettle, { passive: true });
-    window.addEventListener('keydown', cancelSettle, { passive: true });
+    window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', scheduleSettle, { passive: true });
     if (hasScrollEnd) window.addEventListener('scrollend', onScrollEnd, { passive: true });
 
@@ -1894,9 +2069,9 @@ function setupLandingScroll() {
         window.removeEventListener('resize', measure);
         window.removeEventListener('scroll', scheduleSettle);
         window.removeEventListener('scrollend', onScrollEnd);
-        window.removeEventListener('wheel', cancelSettle);
+        window.removeEventListener('wheel', onWheel);
         window.removeEventListener('touchstart', cancelSettle);
-        window.removeEventListener('keydown', cancelSettle);
+        window.removeEventListener('keydown', onKey);
         cancelSettle();
         bg.reset();
     });
