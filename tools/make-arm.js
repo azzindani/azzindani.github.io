@@ -1,237 +1,286 @@
 #!/usr/bin/env node
 /**
- * make-arm.js — the stage 7 robot arm, authored rather than traced.
+ * make-arm.js — the stage 7 robot arm: a quad mesh of a generic industrial
+ * arm, authored in 3D and turned three-quarter on, with real depth on every
+ * wire. Built the way tools/make-face.js builds the face, so both figures
+ * read the same way: a surface whose lines flow, with the side facing away
+ * thinned back rather than drawn at full weight.
  *
- * Three stock wireframes were traced first and none of them worked. The
- * technical one came closest and still lost its joint circles at the budget;
- * the mesh ones have no outline to preserve at all, because their silhouette
- * is only the boundary of thousands of quads, so decimation keeps corners
- * everywhere and returns a web. All of them were watermarked stock besides,
- * which the geometry would have inherited.
+ * The first version was a frame of boxes and rings, 90 nodes / 168 edges,
+ * sized so that every node could carry a cell. It read as scaffolding: a
+ * machine is read from its SURFACES — the turned base, the joint drums, the
+ * links tapering away from the shoulder — and a box of eight corners has
+ * none. With junctions (GRAPH_FIGURES.junctions) the mesh no longer has to
+ * fit the cell budget, so the parts are lofted surfaces instead:
  *
- * A robot arm is a parametric object — a base, three joints, two links and a
- * gripper — so authoring it gives what no trace could: an exact node count at
- * every level, joint circles that stay circles because they ARE circles, and
- * no provenance question.
+ *   - a base turned about the vertical axis (plate, column, turret);
+ *   - three joints, each a drum on the pivot axis with a hub at either end;
+ *   - two links, rounded-rectangle sections tapering toward the tool;
+ *   - a flange, a palm and two fingers with a knuckle, closing inward.
  *
- * Authoring space is the 0..100 box the other graphs use, y DOWN to match the
- * extracted data. Run it to print the arrays for GRAPH_FIGURES, or with --svg
- * to eyeball the figure first.
+ * Every face is oriented OUTWARD by its part's own profile, so facing is
+ * exact. A wire is at the back (depth 0) when every face beside it looks away
+ * or when a nearer face covers it — the link passing behind a drum — and
+ * otherwise takes its depth from the rotated z. Same rules as the face.
  *
- * Usage:  node tools/make-arm.js [--coarse] [--svg out.svg]
+ * Deterministic: no randomness, so re-running is a no-op rather than a diff.
+ *
+ * Usage:  node tools/make-arm.js [--svg out.svg]
  */
 
 'use strict';
 
 const fs = require('fs');
 
-// Joint centres, in 3D. x right, y down, z toward the viewer; the arm swings
-// in the xy plane and every joint pivots about z, which is what makes the
-// joints read as cylinders seen three-quarter on.
-const SHOULDER = [27, 70, 0];
-const ELBOW    = [43, 33, 0];
-const WRIST    = [72, 27, 0];
+// The view. Negative yaw brings the TOOL end toward the viewer, so the
+// gripper is the nearest and boldest part and the base recedes; at +35 it was
+// the other way round and the gripper, the part that says what an arm is for,
+// came out as the faintest. A little pitch looks down onto the turret.
+const YAW = -30;
+const PITCH = 14;
 
-// Fine / coarse. The coarse level exists for the same reason the head's does:
-// a phone's neuron budget cannot fill the fine one, and a graph whose
-// junctions cannot all be filled is broken rather than sparse.
-// The coarse level is FLAT, not a thinner version of the fine one. A phone's
-// budget is NEURON_COUNT_MOBILE 70 at 45% ai, so about 31 cells, and no 3D
-// wireframe survives that — every box costs eight nodes before the figure has
-// said anything. Dropping depth buys the whole silhouette back for the price
-// of one face. The head level hit the same wall at 34 nodes and made the same
-// trade: a head rather than a face.
-const LEVELS = {
-    fine:   { ring: 6, wristRing: 4, flat: false },
-    coarse: { ring: 4, wristRing: 3, flat: true, spare: true },
-};
+// Sections round each part. Chosen against the face's 533 vertices / 1063
+// edges, which is what the canvas has been measured to carry at parity with
+// the drawn figures before it; the arm lands at 538 / 1066.
+const SEG = { base: 14, joint: 14, elbow: 12, wrist: 10, link: 10, flange: 10 };
 
-// Three-quarter view. Yaw then pitch, then drop z — orthographic rather than
-// perspective, because the mesh applies its OWN perspective to whatever this
-// emits and two projections stacked would read as a lens error.
-const YAW = 34 * Math.PI / 180;
-const PITCH = 20 * Math.PI / 180;
-function project([x, y, z]) {
-    const cx = x - 50, cy = y - 50;
-    const rx = cx * Math.cos(YAW) + z * Math.sin(YAW);
-    const rz = -cx * Math.sin(YAW) + z * Math.cos(YAW);
-    const ry = cy * Math.cos(PITCH) - rz * Math.sin(PITCH);
-    return [rx + 50, ry + 50];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => mul(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
+const ekey = (a, b) => a < b ? `${a} ${b}` : `${b} ${a}`;
+
+// Three-quarter view, orthographic: in [x right, y up, z toward the viewer],
+// out [x right, y down, z toward the viewer]. Orthographic because the canvas
+// applies its own perspective, and two stacked read as a lens error.
+function view([x, y, z]) {
+    const ya = YAW * Math.PI / 180, pa = PITCH * Math.PI / 180;
+    const rx = x * Math.cos(ya) + z * Math.sin(ya);
+    const rz = -x * Math.sin(ya) + z * Math.cos(ya);
+    const ry = y * Math.cos(pa) - rz * Math.sin(pa);
+    return [rx, -ry, y * Math.sin(pa) + rz * Math.cos(pa)];
 }
 
-function build(level) {
-    const L = LEVELS[level];
-    const V = [];                       // 3D vertices
-    const E = [];
-    const at = (x, y, z) => { V.push([x, y, z]); return V.length - 1; };
-    const link = (a, b) => { if (a !== b && !E.some(([p, q]) => (p === a && q === b) || (p === b && q === a))) E.push([a, b]); };
-    const chain = (ids, close) => {
-        for (let i = 1; i < ids.length; i++) link(ids[i - 1], ids[i]);
-        if (close && ids.length > 2) link(ids[ids.length - 1], ids[0]);
-    };
+// A cross-section: n points round a superellipse of exponent p (Infinity is a
+// rectangle, at its corners when phase is an eighth of a turn).
+function section(n, p = 2, phase = 0) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+        const t = (i / n + phase) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
+        if (p === Infinity) out.push([Math.sign(c), Math.sign(s)]);
+        else out.push([Math.sign(c) * Math.abs(c) ** (2 / p), Math.sign(s) * Math.abs(s) ** (2 / p)]);
+    }
+    return out;
+}
 
-    // A box around the segment a->b: four corners at each end, the near face,
-    // the far face, and the rails between them. Eight nodes buy the depth that
-    // four never could.
-    const box = (a, b, halfW, halfD) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1];
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len * halfW, ny = dx / len * halfW;
-        const near = [], far = [];
-        for (const [p, sgn] of [[a, 1], [a, -1], [b, -1], [b, 1]]) {
-            near.push(at(p[0] + nx * sgn, p[1] + ny * sgn, L.flat ? 0 :  halfD));
-            if (!L.flat) far.push(at(p[0] + nx * sgn, p[1] + ny * sgn, -halfD));
+// ── The mesh: vertices, and faces as polygons with their triangles ──
+function mesh() {
+    const V = [], F = [];
+    const vert = (p) => { V.push(p); return V.length - 1; };
+
+    // Loft rings along an axis. A ring is { c, u, v, w, a, b }: its centre,
+    // the axis tangent there, and the two section axes scaled by a and b;
+    // a = 0 is a pole. Faces are oriented OUTWARD by the profile: walking the
+    // rings from one end to the other round the outside, a step (dt, ds)
+    // faces -ds along the axis plus dt along the section's radius — so a cap
+    // looks along the axis and a side looks out from it, whichever way the
+    // vertices happen to wind.
+    function loft(rings, sec) {
+        const ids = rings.map(r => r.a === 0
+            ? [vert(r.c)]
+            : sec.map(([x, y]) => vert(add(r.c, add(mul(r.v, x * r.a), mul(r.w, y * r.b))))));
+        const n = sec.length;
+        for (let k = 0; k + 1 < rings.length; k++) {
+            const r0 = rings[k], r1 = rings[k + 1], A = ids[k], B = ids[k + 1];
+            const axis = unit(add(r0.u, r1.u));
+            const dt = dot(sub(r1.c, r0.c), axis);
+            const ds = (r1.a + r1.b) / 2 - (r0.a + r0.b) / 2;
+            for (let i = 0; i < n; i++) {
+                const j = (i + 1) % n;
+                const poly = A.length === 1 ? [A[0], B[i], B[j]]
+                    : B.length === 1 ? [A[i], A[j], B[0]]
+                    : [A[i], A[j], B[j], B[i]];
+                const P = poly.map(q => V[q]);
+                const cen = mul(P.reduce(add, [0, 0, 0]), 1 / P.length);
+                const radial = unit(sub(cen, add(r0.c, mul(axis, dot(sub(cen, r0.c), axis)))));
+                const ref = add(mul(axis, -ds), mul(radial, dt));
+                if (dot(cross(sub(P[1], P[0]), sub(P[P.length - 1], P[0])), ref) < 0) poly.reverse();
+                F.push({ v: poly, tris: poly.length === 3 ? [poly]
+                    : [[poly[0], poly[1], poly[2]], [poly[0], poly[2], poly[3]]] });
+            }
         }
-        chain(near, true);
-        if (L.flat) return { near, far: near };
-        chain(far, true);
-        for (let i = 0; i < 4; i++) link(near[i], far[i]);
-        return { near, far };
-    };
+    }
+    return { V, F, loft };
+}
 
-    // A joint is a cylinder: two rings on the z axis with rails between them.
-    const joint = (c, r, n, halfD) => {
-        const near = [], far = [];
-        for (let i = 0; i < n; i++) {
-            const t = (i / n) * Math.PI * 2;
-            const x = c[0] + Math.cos(t) * r, y = c[1] + Math.sin(t) * r;
-            near.push(at(x, y, L.flat ? 0 :  halfD));
-            if (!L.flat) far.push(at(x, y, -halfD));
-        }
-        chain(near, true);
-        if (L.flat) return { near, far: near };
-        chain(far, true);
-        for (let i = 0; i < n; i++) link(near[i], far[i]);
-        return { near, far };
-    };
-
-    // A claw of TWO segments with a knuckle between them: root ring, knuckle
-    // ring, then a taper to a single point. One straight taper reads as a
-    // spike; the bend at the knuckle is what makes it read as a finger that
-    // could close.
-    //
-    // A ring here is the cross-section perpendicular to that segment — four
-    // corners when the figure has depth, two when it is flat. The tip stays
-    // one node, which is still the whole difference between a gripper and a
-    // pair of blocks.
-    const clawRing = (p, dir, halfW, halfD) => {
-        const len = Math.hypot(dir[0], dir[1]) || 1;
-        const nx = -dir[1] / len * halfW, ny = dir[0] / len * halfW;
-        const ids = L.flat
-            ? [at(p[0] + nx, p[1] + ny, 0), at(p[0] - nx, p[1] - ny, 0)]
-            : [at(p[0] + nx, p[1] + ny,  halfD), at(p[0] - nx, p[1] - ny,  halfD),
-               at(p[0] - nx, p[1] - ny, -halfD), at(p[0] + nx, p[1] + ny, -halfD)];
-        chain(ids, ids.length > 2);
-        return ids;
-    };
-    const claw = (root, knuckle, tip, halfW, halfD) => {
-        const seg1 = [knuckle[0] - root[0], knuckle[1] - root[1]];
-        const seg2 = [tip[0] - knuckle[0], tip[1] - knuckle[1]];
-        // At the coarse level the claw has no root ring of its own — it hangs
-        // its knuckle straight off whatever it is mounted on. Two nodes a claw
-        // is the difference between 33 and 29, and 31 is the ceiling.
-        const base = L.spare ? [] : clawRing(root, seg1, halfW, halfD);
-        const mid  = clawRing(knuckle, seg2, halfW * 0.8, halfD * 0.8);
-        const point = at(tip[0], tip[1], 0);
-        for (let i = 0; i < base.length; i++) link(base[i], mid[i]);
-        for (const m of mid) link(m, point);
-        return { base, mid, point, mount: base.length ? base : mid };
-    };
-
-    return { V, E, at, link, chain, box, joint, claw, L };
+// Rings for a straight part: from c along axis u, with section axes v and w,
+// one ring per profile row [t, a, b] (b defaults to a).
+function along(c, u, v, w, rows) {
+    return rows.map(([t, a, b]) => ({ c: add(c, mul(u, t)), u, v, w, a, b: b === undefined ? a : b }));
 }
 
 // ── The figure ──
-function arm(level = 'fine') {
-    const g = build(level);
-    const { V, at, link, chain, box, joint, claw, L } = g;
+// Model units, y up, the arm swinging in the z = 0 plane and reaching +x;
+// every joint pivots about z. The canvas mirrors it (GRAPH_FIGURES.mirror) so
+// it reaches toward the copy on its left.
+const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
+const inPlane = (deg) => { const r = deg * Math.PI / 180; return [Math.cos(r), Math.sin(r), 0]; };
+const perp = (u) => [-u[1], u[0], 0];
 
-    // Base: a plinth box and the column standing on it.
-    // At the coarse level the base is one tapered block rather than a plinth
-    // and a column: two boxes is eight nodes spent on a detail that a 31-cell
-    // budget cannot afford, and the taper alone still reads as a base.
-    const plinth = L.spare
-        ? box([27, 97, 0], [27, 79, 0], 16, 11)   // one taller block, up to the shoulder
-        : box([27, 97, 0], [27, 90, 0], 19, 11);
-    const column = L.spare ? plinth : box([27, 90, 0], [27, 78, 0], 11, 7);
-    if (!L.spare) {
-        for (let i = 0; i < 4; i++) { link(plinth.near[i], column.near[i]); link(plinth.far[i], column.far[i]); }
+function build() {
+    const { V, F, loft } = mesh();
+
+    // Base, turned about y: a floor plate, a column narrowing up to a turret,
+    // and the turret's top closed to a hub the shoulder sits on.
+    loft(along([0, 0, 0], Y, X, Z, [
+        [0, 14], [2, 14], [2, 11.5], [4, 10], [12.5, 8.5], [12.5, 10.5], [15, 10.5], [15, 5], [15, 0],
+    ]), section(SEG.base));
+
+    // A joint is a drum on the pivot axis with a hub at either end. The hubs'
+    // spokes are what say "this turns" — a plain cylinder reads as a can.
+    const joint = (c, r, h, hub, n) => loft(along(c, Z, X, Y, [
+        [-h - 1.4, 0], [-h - 1.4, hub], [-h, hub], [-h, r], [0, r],
+        [h, r], [h, hub], [h + 1.4, hub], [h + 1.4, 0],
+    ]), section(n));
+    const S = [0, 22, 0];
+    joint(S, 7.5, 7.5, 3.2, SEG.joint);
+
+    // The links run from drum to drum and stop inside them, so a link's open
+    // ends are hidden by the drum in front (and drawn at the back). Rounded
+    // rectangles (superellipse 4), thickest just past the shoulder and
+    // tapering toward the tool, as a cast link is.
+    const u1 = inPlane(70), L1 = 30;                  // upper arm: 20 deg forward
+    const E = add(S, mul(u1, L1));
+    loft(along(S, u1, perp(u1), Z, [
+        [4.5, 5.6, 4.6], [11, 6.0, 4.8], [18, 5.6, 4.6], [24, 5.0, 4.3], [27.5, 4.6, 4.0],
+    ]), section(SEG.link, 4, 1 / 8));
+    joint(E, 5.8, 6, 2.6, SEG.elbow);
+
+    const u2 = inPlane(-6), L2 = 29;                  // forearm: near level
+    const W = add(E, mul(u2, L2));
+    loft(along(E, u2, perp(u2), Z, [
+        [3.5, 4.6, 4.2], [10, 4.2, 3.9], [18, 3.7, 3.5], [26, 3.2, 3.1],
+    ]), section(SEG.link, 4, 1 / 8));
+    joint(W, 4.0, 4.6, 1.9, SEG.wrist);
+
+    // The tool points down and forward: a stepped flange, a palm, and two
+    // fingers. Each finger bends at a knuckle and turns in toward the other —
+    // an open hand about to close, rather than two prongs.
+    const d = inPlane(-62), dv = perp(d);
+    loft(along(W, d, dv, Z, [[2.5, 2.6], [5, 2.6], [5, 3.6], [6.5, 3.6]]), section(SEG.flange));
+    const palmEnd = 9.5;
+    loft(along(W, d, dv, Z, [[6.5, 5.0, 2.4], [palmEnd, 5.0, 2.4], [palmEnd, 0]]),
+        section(4, Infinity, 1 / 8));
+    for (const side of [1, -1]) {
+        const root = add(add(W, mul(d, palmEnd)), mul(dv, side * 3.6));
+        const knuckle = add(root, mul(d, 5.5));
+        const inward = unit(add(d, mul(dv, -side * 0.55)));
+        const tip = add(knuckle, mul(inward, 3.4));
+        const ring = (c, u, a, b) => ({ c, u, v: perp(u), w: Z, a, b });
+        loft([
+            ring(root, d, 0, 0), ring(root, d, 1.0, 1.7), ring(knuckle, d, 0.9, 1.5),
+            ring(tip, inward, 0.45, 0.9), ring(tip, inward, 0, 0),
+        ], section(4, Infinity, 1 / 8));
     }
-    void V;
+    return { V, F };
+}
 
-    // Links and the three joints.
-    const upper = box(SHOULDER, ELBOW, 7, 5);
-    const fore  = box(ELBOW, WRIST, 5.5, 4);
-    const jS = joint(SHOULDER, 8.5, L.ring, 6.5);
-    const jE = joint(ELBOW, 6.5, L.ring, 5);
-    const jW = joint(WRIST, 4.5, L.wristRing, 3.5);
-
-    // Seat the column under the shoulder, and tie every link to the joint it
-    // pivots on, so the figure is one component and formEdges never bridges a
-    // gap.
-    link(column.near[2], jS.near[0]); link(column.near[3], jS.near[Math.floor(L.ring / 2)]);
-    if (L.spare) link(column.near[1], jS.near[Math.min(1, L.ring - 1)]);
-    link(column.far[2],  jS.far[0]);  link(column.far[3],  jS.far[Math.floor(L.ring / 2)]);
-    link(upper.near[0], jS.near[1]); link(upper.far[0], jS.far[1]);
-    link(upper.near[2], jE.near[0]); link(upper.far[2], jE.far[0]);
-    link(fore.near[0], jE.near[Math.floor(L.ring / 2)]); link(fore.far[0], jE.far[Math.floor(L.ring / 2)]);
-    link(fore.near[2], jW.near[0]); link(fore.far[2], jW.far[0]);
-
-    // Gripper: a palm box, then two claws tapering to points. The palm is set
-    // clear of the wrist and tied to it by two rails rather than four — run
-    // through the whole ring it crossed itself into a knot, and the gripper is
-    // the one part of this figure that has to stay legible.
-    // Same trade at the wrist: coarse hangs the claws straight off the joint.
-    const palm = L.spare ? jW : box([79, 27, 0], [87, 27, 0], 6, 4.5);
-    if (!L.spare) {
-        link(jW.near[0], palm.near[0]); link(jW.far[0], palm.far[0]);
-        link(jW.near[Math.floor(L.wristRing / 2)], palm.near[1]);
-        link(jW.far[Math.floor(L.wristRing / 2)], palm.far[1]);
+// ── Project, and give every wire its depth ──
+function arm() {
+    const { V, F } = build();
+    const edges = new Map();                          // edge -> the faces beside it
+    F.forEach((f, fi) => f.v.forEach((a, k) => {
+        const key = ekey(a, f.v[(k + 1) % f.v.length]);
+        if (!edges.has(key)) edges.set(key, []);
+        edges.get(key).push(fi);
+    }));
+    const P = V.map(view);
+    // view() is linear, so it carries a normal too; facing = toward +z.
+    const facing = F.map(f => {
+        const [a, b, c] = f.tris[0].map(i => V[i]);
+        return view(cross(sub(b, a), sub(c, a)))[2] > 0;
+    });
+    const tris = [];
+    F.forEach((f, fi) => { if (facing[fi]) tris.push(...f.tris); });
+    const zs = P.map(p => p[2]), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const EPS = (z1 - z0) * 0.004;
+    function covered(x, y, z, a, b) {
+        for (const t of tris) {
+            if (t.includes(a) || t.includes(b)) continue;
+            const [A, B, C] = t.map(i => P[i]);
+            const dd = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
+            if (Math.abs(dd) < 1e-12) continue;
+            const l1 = ((B[1] - C[1]) * (x - C[0]) + (C[0] - B[0]) * (y - C[1])) / dd;
+            const l2 = ((C[1] - A[1]) * (x - C[0]) + (A[0] - C[0]) * (y - C[1])) / dd;
+            const l3 = 1 - l1 - l2;
+            if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
+            if (l1 * A[2] + l2 * B[2] + l3 * C[2] > z + EPS) return true;
+        }
+        return false;
     }
-    // The knuckle sits about two thirds along, and the second segment turns in
-    // toward the other claw — an open hand about to close, rather than two
-    // spikes pointing away from each other.
-    const upperClaw = claw([87, 22, 0], [97, 15, 0], [104, 19, 0], 2.4, 2.2);
-    const lowerClaw = claw([87, 32, 0], [97, 39, 0], [104, 35, 0], 2.4, 2.2);
-    const cb = (c, i) => c.mount[Math.min(i, c.mount.length - 1)];
-    const pn = (i) => palm.near[Math.min(i, palm.near.length - 1)];
-    const pf = (i) => palm.far[Math.min(i, palm.far.length - 1)];
-    link(pn(3), cb(upperClaw, 0)); link(pf(3), cb(upperClaw, 3));
-    link(pn(2), cb(lowerClaw, 1)); link(pf(2), cb(lowerClaw, 2));
-
-    // Project once, at the end, then fit the 0..100 box the other graphs use.
-    const P = V.map(project);
+    const out = [], depth = [];
+    let back = 0;
+    for (const [key, fs2] of edges) {
+        const [a, b] = key.split(' ').map(Number);
+        let hidden = !fs2.some(fi => facing[fi]);
+        if (!hidden) {
+            let n = 0;
+            for (const s of [0.25, 0.5, 0.75]) {
+                if (covered(P[a][0] + (P[b][0] - P[a][0]) * s, P[a][1] + (P[b][1] - P[a][1]) * s,
+                    P[a][2] + (P[b][2] - P[a][2]) * s, a, b)) n++;
+            }
+            hidden = n >= 2;
+        }
+        out.push([a, b]);
+        if (hidden) { depth.push(0); back++; continue; }
+        // Visible wires take digits 3..9, not the face's 1..9. The arm runs
+        // much deeper than a mask — base to gripper is most of its own width
+        // — so on 1..9 the whole base sat in the bottom digits and read as
+        // hidden line work; starting at 3 keeps a clear step between a wire
+        // that is seen and one that is not.
+        const zn = ((P[a][2] + P[b][2]) / 2 - z0) / (z1 - z0);
+        depth.push(3 + Math.round(6 * Math.max(0, Math.min(1, zn))));
+    }
+    // Fit the 0..100 box the other graphs use.
     const xs = P.map(p => p[0]), ys = P.map(p => p[1]);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs);
-    const y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const k = 100 / Math.max(x1 - x0, y1 - y0);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys);
+    const k = 100 / Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
     const nodes = P.map(([x, y]) => [+((x - x0) * k).toFixed(1), +((y - y0) * k).toFixed(1)]);
-    return { nodes, edges: g.E };
+    return { nodes, edges: out, depth, back, faces: F.length };
 }
 
 const fmt  = (n) => n.map(([x, y]) => `${x} ${y}`).join(' ');
 const fmtE = (e) => e.map(([a, b]) => `${a} ${b}`).join(' ');
 
-function preview(nodes, edges, path) {
-    const line = edges.map(([a, b]) =>
-        `<line x1="${nodes[a][0]}" y1="${nodes[a][1]}" x2="${nodes[b][0]}" y2="${nodes[b][1]}"/>`).join('');
-    const dot = nodes.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="0.8"/>`).join('');
-    fs.writeFileSync(path,
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 110 110" width="540" height="540">` +
-        `<rect x="-4" y="-4" width="110" height="110" fill="#fff"/>` +
-        `<g stroke="#7c5cff" stroke-width="0.6" fill="none">${line}</g>` +
-        `<g fill="#3b2a99">${dot}</g></svg>`);
+// Preview with the depth weights the canvas uses. A check on the geometry
+// only: it has no cells, no float and no ghost field — validate the rendered
+// page, never this.
+function preview(r, file) {
+    const order = r.edges.map((e, i) => i).sort((i, j) => r.depth[i] - r.depth[j]);
+    const line = order.map(i => {
+        const [a, b] = r.edges[i], u = r.depth[i] / 9;
+        return `<line x1="${r.nodes[a][0]}" y1="${r.nodes[a][1]}" x2="${r.nodes[b][0]}" ` +
+            `y2="${r.nodes[b][1]}" stroke-width="${(0.08 + 0.22 * u).toFixed(3)}" ` +
+            `stroke-opacity="${(0.25 + 0.75 * u).toFixed(2)}"/>`;
+    }).join('');
+    fs.writeFileSync(file,
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" width="900" height="900">` +
+        `<rect x="-4" y="-4" width="108" height="108" fill="#fff"/>` +
+        `<g stroke="#1d3fa8" fill="none" stroke-linecap="round">${line}</g></svg>`);
 }
 
-module.exports = { arm, build, SHOULDER, ELBOW, WRIST, LEVELS, fmt, fmtE, preview };
+module.exports = { arm, fmt, fmtE };
 
 if (require.main === module) {
     const args = process.argv.slice(2);
-    const level = args.includes('--coarse') ? 'coarse' : 'fine';
-    const r = arm(level);
+    const r = arm();
     const i = args.indexOf('--svg');
-    if (i >= 0) preview(r.nodes, r.edges, args[i + 1]);
-    console.error(`${level}: ${r.nodes.length} nodes / ${r.edges.length} edges`);
+    if (i >= 0) preview(r, args[i + 1]);
+    console.error(`${r.nodes.length} nodes / ${r.edges.length} edges, ${r.faces} faces, ` +
+        `${r.back} edges at the back`);
     console.log(`XY: '${fmt(r.nodes)}'`);
     console.log(`E:  '${fmtE(r.edges)}'`);
+    console.log(`D:  '${r.depth.join('')}'`);
 }

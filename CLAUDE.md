@@ -575,7 +575,8 @@ than half of all loads** — and a coarse level is not a sparser figure, it is a
 different one: the base loses its prism, the links lose their rails, and the
 extra cells string themselves along 39 edges as dots. `init` now deals an exact
 `round(neuronCount * AI_RATIO)` and shuffles, so every level choice in the file
-is deterministic.
+is deterministic. (The arm has since become a junction figure and no longer sits on
+its budget; the exact split still decides the brain's level.)
 
 This is the worst class of bug this file can have, because **the same build
 renders correctly on the next reload**. Diagnosing it took dumping the runtime
@@ -890,30 +891,48 @@ against ~110 bio cells, and no node budget can be raised to meet it —
 
 ### The arm graph (stage 7)
 
-Authored rather than traced — `tools/make-arm.js` builds a base, three joints,
-two links and a two-segment claw in 3D and projects them orthographically at
-34° yaw / 20° pitch. Three stock wireframes were traced first and all three
-lost their joint circles at the budget; a robot arm is a parametric object, so
-authoring gives an exact node count at every level, joint circles that stay
-circles because they ARE circles, and no provenance question. Fine is 90 nodes
-/ 168 edges, coarse 29 / 39 — and the coarse level is FLAT rather than a
-thinner fine, because a phone's ~32 ai cells cannot pay eight nodes a box.
+A quad mesh of a generic industrial arm, built by `tools/make-arm.js` the way
+`tools/make-face.js` builds the face, and drawn the same way: a junction figure
+(`GRAPH_FIGURES.junctions`) with real depth on every wire (`ARM_MESH_D`). 538
+vertices / 1066 edges, deliberately the face's size, because that is what the
+canvas has been measured to carry; deterministic, so re-running is a no-op.
 
-**A machine is read from its rails and its rings, and both are line work.**
-That is what separates it from the brain, where sparse wiring over a wide
-figure still reads as a mesh. At `ARM_FIT_W` 0.44 the arm filled 655 × 570 and
-was drawn in 1.3px, against a preview that strokes at ~1% of the figure's own
-width — a fifth of the ink per unit of figure, and it came out as scaffolding.
-Fit is 0.35 / 0.58 with `wireAlpha` 1.15 and `wireWidth` 1.5: shrinking the
-figure raises ink density for free, where thickening the wire spends contrast
-against the rest of the mesh.
+**It replaced a frame of boxes and rings that read as scaffolding.** That
+version was 90 nodes / 168 edges, sized so every node could carry a cell, which
+pinned it to the ai budget: one cell short and the stage fell to a flat 29-node
+level (see the exact-split note above). A machine is read from its SURFACES —
+the turned base, the joint drums, the links tapering away from the shoulder —
+and a box of eight corners has none. Junctions free the mesh from the budget,
+so the parts are lofted surfaces now:
 
-**The figure sits on its budget with nothing to spare, and there is no middle
-level.** A 3D arm cannot go below ~74 nodes without losing a box — ring 5 gives
-84, ring 4 gives 80, and at ring 3 the joints stop being cylinders — so there
-is no useful tier between 90 and the flat 29. Anything that lowers the ai count
-by one drops stage 7 to coarse. See the exact-split note above; that coupling
-is the reason for it.
+- a base turned about the vertical (plate, column, turret, a spoked top);
+- three joints, each a drum on the pivot axis with a spoked hub at either end
+  — the hubs are what say *this turns*; a plain cylinder reads as a can;
+- two links, rounded-rectangle sections tapering toward the tool, which stop
+  inside the drums so their open ends are hidden;
+- a flange, a palm, and two fingers that bend at a knuckle and turn in.
+
+**Faces are oriented by their part's own profile, not by winding.** `loft`
+walks the rings of a part from one end to the other; a step (dt, ds) faces
+`-ds` along the axis plus `dt` out from it, so a cap looks along the axis and
+a side looks out, whatever order the vertices came in. Facing and occlusion
+then follow the face's rules: depth 0 where every face beside the wire looks
+away or a nearer face covers it — a link passing behind a drum — and otherwise
+**3..9** from the rotated z, not the face's 1..9. The arm runs far deeper than
+a mask (base to gripper is most of its own width), and on 1..9 the whole base
+sat in the bottom digits and read as hidden line work.
+
+**The view puts the tool nearest the viewer** (`YAW` -30, `PITCH` 14). At +35
+the gripper — the part that says what an arm is for — was the faintest thing
+on it. The figure is authored reaching right and mirrored to reach toward the
+copy. Fit is `ARM_FIT_W` 0.37 / `ARM_FIT_H` 0.70: the old 0.35 / 0.58 shrank a
+sparse frame to raise its ink per unit of figure, which a surface mesh does
+not need; 0.37 keeps the base clear of the progress rail at 1440.
+
+**`drawJunctionWires` takes the figure's kind.** It was written for the face
+and stroked every junction mesh in `COLOR_BIO` scaled by `bioPresence`; the
+arm is ai, so the entry carries `kind` and the wires take `COLOR_AI` and
+`aiPresence`.
 
 **Validate the RENDERED figure, never the preview.** The arm was signed off on
 `--svg` output and shipped looking nothing like it: the preview has uniform
@@ -1484,8 +1503,9 @@ the figures go soft again and nobody notices until it is live:
    `NEURON_COUNT_MOBILE` was 70, which at 45% ai gives ~31 ai and ~38 bio
    cells, so **every figure fell to its coarse level on every phone**: the
    brain at 30 nodes instead of 97, the face at 34 instead of 89 (a head, not a
-   face), the arm at its flat 29 instead of 90. It is 200, which is exactly
-   what the fine levels need — the arm is 90 nodes and 200 x 0.45 is 90.
+   face), the arm at its flat 29 instead of 90 (the arm is now a junction
+   figure with one level for every budget). It is 200, which is exactly
+   what the fine levels need — the old arm was 90 nodes and 200 x 0.45 is 90.
 
 If frame rate has to be bought again, take it from something that is not these
 four: signal spawn rate, the number bubbles, or the drifting stages' O(n²)
