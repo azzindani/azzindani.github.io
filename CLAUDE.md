@@ -783,8 +783,8 @@ sockets, nose or lips to flow round.
 
 **Built from a real 3D face mesh**, by `tools/make-face.js`, from MediaPipe's
 canonical face model — vendored in `tools/data/` with its Apache-2.0 licence,
-so the shipped data carries no provenance question. 468 vertices / 940 edges,
-byte-identical between runs. Three steps:
+so the shipped data carries no provenance question. 533 vertices / 1063 edges,
+byte-identical between runs. Four steps:
 
 - **Open the eyes and the mouth.** The model closes them with triangles whose
   three corners all sit on one lid or inner-lip contour (`OPENINGS`, MediaPipe
@@ -795,8 +795,24 @@ byte-identical between runs. Three steps:
   across the edge, in 3D — and removed greedily, best first, each triangle
   used once, up to `QUAD_MAX` (45). 382 quads from 852 triangles; the rest
   stay triangles, because a forced quad across a crease reads worse.
-- **Turn it three-quarter on** (`YAW` -35, `PITCH` 8) and project
-  orthographically — the canvas applies its own perspective.
+- **Give it a mask's outline.** The model stops flat at the hairline and runs
+  straight down beside the ears; turned three-quarter on that is a corner at
+  the temple and a ruled line down the side, and the owner rejected it on
+  sight. Rows are grown past the edge (`EXTEND_ROWS`) by each column's own
+  last step and put back on a hand-fitted head ellipsoid (`HEAD`), so the
+  forehead domes and the temples wrap; then every wire is trimmed to `RIM`
+  and each face the rim crosses contributes one piece of it, so the rim is a
+  wire of the mesh and every line reaching it stops there. Two things that
+  went wrong first: continuing each column's CURVATURE instead compounds it,
+  and the temple rows curled out into a loose flap; and a rim drawn in the
+  model's own front view is not smooth once the mask turns — it left a notch
+  at the near temple. `RIM` is four quarter superellipses in the VIEW, and
+  reaches far past the nose so the profile keeps its own silhouette.
+- **Turn it three-quarter on** (`YAW` -45, `PITCH` 8) and project
+  orthographically — the canvas applies its own perspective. At -45 the nose
+  tip lines up with the brow and the profile is the far edge, as on the
+  reference; at -35 the far cheek bulged out past the nose. `RIM` is in view
+  units, so it moves with the yaw.
 
 **Three traced versions came first and all three were rejected**, from a
 225px stock preview the site owner supplied: straight edges between junctions
@@ -819,7 +835,7 @@ nose — is 0. `drawJunctionWires` strokes one path per digit: width from
 `JUNCTION_ALPHA_BACK` (0.25). Width carries the depth more than alpha does — a
 faded line reads as dirt, a thin one as distance.
 
-**It has more vertices than cells: `GRAPH_FIGURES.junctions`.** 468 vertices
+**It has more vertices than cells: `GRAPH_FIGURES.junctions`.** 533 vertices
 against ~110 bio cells, and no node budget can be raised to meet it —
 `NEURON_COUNT` is capped by stage 0's O(n^2) wiring. So:
 
