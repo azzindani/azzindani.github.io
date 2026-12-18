@@ -9,10 +9,15 @@ on:
 permissions:
   contents: read
 
+# Pinned, not ubuntu-latest: when latest moved to 26.04 the pinned Playwright
+# refused to install chromium there ("does not support chromium on
+# ubuntu26.04-x64") and every e2e run failed before a test ran. Move this
+# when the Playwright version in package.json supports the newer image.
+
 jobs:
   unit:
     name: Unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,7 +31,7 @@ jobs:
 
   e2e:
     name: Playwright e2e
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: unit
     steps:
       - uses: actions/checkout@v4
