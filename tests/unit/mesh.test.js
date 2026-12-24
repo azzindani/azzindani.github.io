@@ -17,14 +17,24 @@ describe('figure meshes', () => {
             expect(z.every(Number.isFinite)).toBe(true);
             expect(data(`${fig}_MESH_D`).length).toBe(edges.length / 2);
             expect(Math.max(...edges)).toBeLessThan(nodes);
+            // Which way each node faces, a hex digit for x, y and depth.
+            expect(data(`${fig}_MESH_N`)).toMatch(new RegExp(`^[0-9a-f]{${3 * nodes}}$`));
         });
     }
 
     it('has a neuron for every vertex of every figure', () => {
-        const spare = Number(src.match(/SMALL_COUNT: (\d+)/)[1]);
-        for (const fig of ['BRAIN', 'HEAD', 'ARM']) {
+        const [, ai, bio] = src.match(/SMALL_COUNT: \{ ai: (\d+), bio: (\d+) \}/).map(Number);
+        for (const [fig, spare] of [['BRAIN', bio], ['HEAD', bio], ['ARM', ai]]) {
             expect(spare).toBeGreaterThanOrEqual(nums(`${fig}_MESH_XY`).length / 2);
         }
+    });
+
+    it('has a brain with a far side, so it can spin', () => {
+        // A closed surface: every edge has a face either side, so E = 3V - 6 or so.
+        expect(nums('BRAIN_MESH_E').length / 2).toBeGreaterThan(2.9 * nums('BRAIN_MESH_XY').length / 2);
+        const z = nums('BRAIN_MESH_Z');
+        expect(Math.min(...z)).toBeLessThan(-30);
+        expect(Math.max(...z)).toBeGreaterThan(30);
     });
 
     it('is drawn with straight lines only', () => {

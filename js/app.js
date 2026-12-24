@@ -1539,6 +1539,7 @@ function renderLandingPage() {
     setupLandingSections(app);
     const syncPhase = setupLandingScroll();
     setupLandingPointer();
+    setupLandingSpin();
 
     // The live counts are two other hosts and the last thing on the page, so
     // they wait until the page has loaded and gone quiet.
@@ -1596,6 +1597,92 @@ function setupLandingPointer() {
     };
     window.addEventListener('pointermove', onMove, { passive: true });
     Cleanup.add(() => window.removeEventListener('pointermove', onMove));
+}
+
+// The figure can be taken hold of: drag it round, flick it to spin it faster, tap
+// it to stop and start it. The engine owns the motion; this only says where the
+// pointer went. It starts inside the figure's own box and never on the copy, so
+// text still selects and links still work. A finger turns it sideways only
+// (`touch-action: pan-y` on these stages): up and down is still the page.
+function setupLandingSpin() {
+    const body = document.body, HINT = 'mesh_turned';
+    let id = null, x = 0, y = 0, moved = 0, touch = false, hint = null, hintTimer = 0;
+    let trail = [];                          // [time, x] over the last tenth of a second
+    const box = () => window.NeuralBG && window.NeuralBG.figure;
+    const over = (e) => {
+        const b = box();
+        return !!b && e.clientX > b.x && e.clientX < b.x + b.w && e.clientY > b.y && e.clientY < b.y + b.h
+            && e.target instanceof Element && !!e.target.closest('.landing')
+            && !e.target.closest('a, button, input, .lp-panel, .lp-rail');
+    };
+    // Once per reader, until they have done it: nothing else says it can be done.
+    const hideHint = () => { clearTimeout(hintTimer); if (hint) hint.classList.remove('is-on'); };
+    const showHint = () => {
+        hideHint();
+        const b = box();
+        if (!b || localStorage.getItem(HINT)) return;
+        hintTimer = setTimeout(() => {
+            if (!hint) {
+                hint = document.createElement('div');
+                hint.className = 'lp-spin-hint';
+                hint.setAttribute('aria-hidden', 'true');
+                hint.textContent = 'Drag to turn';
+                document.body.appendChild(hint);
+            }
+            hint.style.left = `${b.x + b.w / 2}px`;
+            hint.style.top = `${Math.min(b.y + b.h + (window.innerWidth < 900 ? 8 : 26), window.innerHeight - 36)}px`;
+            hint.classList.add('is-on');
+        }, 1200);
+    };
+    const end = (e) => {
+        if (e.pointerId !== id) return;
+        id = null;
+        body.classList.remove('mesh-grabbed');
+        // The speed it is let go at: 0 if the hand had already stopped.
+        const b = box(), a = trail[0], z = trail[trail.length - 1];
+        const live = b && a !== z && e.timeStamp - z[0] < 60 && moved >= 6;
+        const v = live ? (z[1] - a[1]) / (Math.max(b.w, b.h) / 2) / (z[0] - a[0]) * 16.667 : 0;
+        window.NeuralBG.grab(false, v);
+        if (e.type === 'pointerup' && moved < 6) window.NeuralBG.holdSpin();
+    };
+    const down = (e) => {
+        if (id !== null || e.button || !over(e)) return;
+        id = e.pointerId; x = e.clientX; y = e.clientY; moved = 0;
+        trail = [[e.timeStamp, x]];
+        touch = e.pointerType !== 'mouse';
+        if (!touch) { e.preventDefault(); body.classList.add('mesh-grabbed'); }
+        window.NeuralBG.grab(true);
+    };
+    const move = (e) => {
+        if (id === null) {
+            if (e.pointerType === 'mouse') body.classList.toggle('mesh-over', over(e));
+            return;
+        }
+        if (e.pointerId !== id) return;
+        const dx = e.clientX - x, dy = e.clientY - y, b = box();
+        x = e.clientX; y = e.clientY;
+        trail.push([e.timeStamp, x]);
+        while (trail.length > 2 && e.timeStamp - trail[0][0] > 100) trail.shift();
+        const was = moved;
+        moved += Math.abs(dx) + Math.abs(dy);
+        if (moved < 6 || !b) return;
+        if (was < 6) { hideHint(); try { localStorage.setItem(HINT, '1'); } catch (err) { /* private mode */ } }
+        // The near side follows the pointer: half the figure's width is a radian.
+        const r = Math.max(b.w, b.h) / 2;
+        window.NeuralBG.turnBy(dx / r, touch ? 0 : dy / r);
+    };
+    const on = [['pointerdown', down], ['pointermove', move], ['pointerup', end], ['pointercancel', end]];
+    on.forEach(([type, fn]) => window.addEventListener(type, fn));
+    let gone = false;
+    LibLoader.loadNeuralBG().then(bg => { if (bg && !gone) { bg.onfigure = showHint; showHint(); } });
+    Cleanup.add(() => {
+        gone = true;
+        on.forEach(([type, fn]) => window.removeEventListener(type, fn));
+        body.classList.remove('mesh-over', 'mesh-grabbed');
+        hideHint();
+        if (hint) hint.remove();
+        if (window.NeuralBG) { window.NeuralBG.onfigure = null; if (id !== null) window.NeuralBG.grab(false); }
+    });
 }
 
 // Stage 8 — what was given away, counted LIVE from the two profiles the cells

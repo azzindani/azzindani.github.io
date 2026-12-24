@@ -57,7 +57,16 @@ function brainGraph() {
     for (let i = 0; i + 1 < f.length; i += 2) nodes.push({ x: f[i], y: f[i + 1] });
     const e = grab('BRAIN_MESH_E'), edges = [];
     for (let i = 0; i + 1 < e.length; i += 2) edges.push([e[i], e[i + 1]]);
-    return { nodes, edges, depth: [...text('BRAIN_MESH_D')].map(Number) };
+    // Only the side that is seen from here: the mesh is the whole brain, and a
+    // depth of 0 is an edge round the back.
+    const digits = [...text('BRAIN_MESH_D')].map(Number);
+    const seen = edges.filter((e, i) => digits[i]), used = new Map();
+    [...new Set(seen.flat())].sort((a, b) => a - b).forEach((v, i) => used.set(v, i));
+    return {
+        nodes: [...used.keys()].map(v => nodes[v]),
+        edges: seen.map(pair => pair.map(v => used.get(v))),
+        depth: digits.filter(d => d),
+    };
 }
 
 // Deterministic randomness. The card must regenerate identically or every

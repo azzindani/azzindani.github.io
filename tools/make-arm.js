@@ -31,6 +31,7 @@
 'use strict';
 
 const fs = require('fs');
+const { vertexNormals, writeMesh } = require('./make-brain.js');
 
 // The view. Negative yaw brings the TOOL end toward the viewer, so the
 // gripper is the nearest and boldest part and the base recedes; at +35 it was
@@ -252,7 +253,16 @@ function arm() {
     // axis the canvas turns it on as its stage arrives.
     const zv = P.map(p => p[2]), zc = (Math.min(...zv) + Math.max(...zv)) / 2;
     const z = zv.map(v => Math.round((v - zc) * k));
-    return { nodes, z, edges: out, depth, back, faces: F.length };
+    const faceNormals = F.map(f => {
+        const [a, b, c] = f.tris[0].map(i => V[i]);
+        return view(cross(sub(b, a), sub(c, a)));
+    });
+    const wires = [...edges].map(([key, t]) => {
+        const [a, b] = key.split(' ').map(Number);
+        return { a, b, t };
+    });
+    const normals = vertexNormals(wires, faceNormals, V.map((_, i) => i));
+    return { nodes, z, edges: out, depth, normals, back, faces: F.length };
 }
 
 const fmt  = (n) => n.map(([x, y]) => `${x} ${y}`).join(' ');
@@ -280,6 +290,7 @@ module.exports = { arm, fmt, fmtE };
 if (require.main === module) {
     const args = process.argv.slice(2);
     const r = arm();
+    if (args.includes('--write')) writeMesh('ARM', r);
     const i = args.indexOf('--svg');
     if (i >= 0) preview(r, args[i + 1]);
     console.error(`${r.nodes.length} nodes / ${r.edges.length} edges, ${r.faces} faces, ` +

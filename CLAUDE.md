@@ -603,8 +603,9 @@ file — `git log -- js/neural-bg.js`.
 ### The brain mesh (stage 1)
 
 A real 3D brain seen from its left, mirrored to face the copy: cerebrum,
-cerebellum and stem, 500 vertices / 1167 edges, a junction figure like the face
-and the arm. Two steps:
+cerebellum and stem, 1154 vertices / 3449 edges, a junction figure like the face
+and the arm. **The whole surface is there, far side included**, because it spins:
+1167 of those edges are seen square on. Two steps:
 
 - **`tools/derive-brain.py`** (run once, needs numpy/scipy/scikit-image/
   fast-simplification) turns the ICBM 152 average brain into
@@ -612,9 +613,10 @@ and the arm. Two steps:
   floor, marching cubes, quadric simplification to 2300 triangles. The licence
   is permissive and vendored beside it. FreeSurfer's fsaverage was looked at
   first and dropped: its terms could not be confirmed, and it has no cerebellum.
-- **`tools/make-brain.js --write`** projects it, drops every edge the viewer
-  cannot see, gives each a depth digit and replaces `BRAIN_MESH_*` in
-  `js/neural-bg.js`. Then re-run `tools/make-og-card.js`.
+- **`tools/make-brain.js --write`** projects it, gives each edge a depth digit (0
+  for one the viewer cannot see) and replaces `BRAIN_MESH_*` in
+  `js/neural-bg.js`. It also holds `vertexNormals` and `writeMesh`, which the face
+  and the arm generators use, so all three take `--write`. Then re-run `tools/make-og-card.js`.
 
 **It stays triangles, with no fold drawn on purpose.** The simplifier leaves its
 vertices on the folds, and the triangles crowding there are what reads as a
@@ -727,7 +729,8 @@ against ~110 bio cells, and no node budget can be raised to meet it —
 
 - `buildGraphShape` picks cell vertices by farthest-point sampling
   (deterministic, starting nearest the centroid) **from the real junctions
-  only** — degree 3 and up, and not at the back. A degree-2 vertex is a point
+  only** — degree 3 and up — over the solid in 3D, far side included, because
+  it spins and no side is always the back. A degree-2 vertex is a point
   along a curve, and a cell there sits in the middle of a line. Cells
   come first so a slot IS its vertex index; the rest are `junctions`.
 - `drawJunctionWires` draws EVERY edge of the figure, cell-to-cell ones
@@ -735,8 +738,8 @@ against ~110 bio cells, and no node budget can be raised to meet it —
   signal's route again only while the signal is on it.
 - **Signals run along the mesh, between the large cells** (`junctionLinks`).
   Every other vertex carries a small cell ("Assembling and turning" below), so
-  the mesh flies in and scatters with its neurons. Once formed it HOLDS STILL —
-  see "Junction figures hold still and fire" below.
+  the mesh flies in and scatters with its neurons. Once formed it is RIGID: it
+  spins as one solid and nothing in it ripples (see below).
 - Every wire in the mesh is straight, so cell-to-cell wires meet the junction
   wires beside them.
 - **Everything scales with the drawn size.** The cell COUNT follows the drawn
@@ -758,13 +761,14 @@ against ~110 bio cells, and no node budget can be raised to meet it —
   `worker.evaluate` and alternate the two builds run by run; one run each is
   noise.
 
-### Junction figures hold still and fire
+### Junction figures are rigid, and fire
 
 **What moves on a formed junction figure is what is alive, and nothing
 else.** The mesh is a drawing of a solid object — a face, a machine — and a
 solid object does not ripple. The cells pulse and flash as signals arrive, and
 the signals run the mesh lines between them; the wires and the vertices stay
-exactly where the figure put them. The figure still flies in and scatters with
+exactly where the figure put them, on a figure that turns as one piece (see
+"Spinning and taking hold"). The figure still flies in and scatters with
 every transition (every vertex is a neuron, so the mesh travels with them); it only stops once it is there.
 
 This was got wrong in both directions, each reported on sight:
@@ -789,7 +793,8 @@ Three things make "held still" hold:
   by `drawBioNeuron`'s axon block only). An axon runs off at whatever angle it
   was dealt, so on the face its terminal bulbs landed between the wires as
   loose pink dots. The dendrites stay — they are the cell.
-- **Measured as stillness**: the share of the figure's lit pixels unchanged
+- **Measured as stillness**, before figures spun (hold one still with a tap to
+  repeat it): the share of the figure's lit pixels unchanged
   across six frames 300ms apart. Face (stage 5) 8.8% -> **76.6%**; arm
   (stage 7, blue wire pixels only) 35.2% -> **77.5%**, on three times the lit
   pixels (8,114 -> 24,756) because its cells now show. What still changes is
@@ -811,8 +816,7 @@ The fixes, all in `neural-bg.js`:
 - **`junctionLinks` routes signals along the mesh.** A multi-source Dijkstra
   from every cell, never passing through another, gives each vertex a home
   cell; every edge whose ends belong to two territories makes a route between
-  those two cells, and the shortest per pair is kept (back-facing edges cost
-  3x, so routes prefer the visible surface). The routes are the formation's
+  those two cells, and the shortest per pair is kept. The routes are the formation's
   `linkEdges` — what `buildConnections` wires while the figure is held — and
   each carries its vertex path, so a signal is placed with `routePoint` along
   the actual mesh lines and lights them as it goes (`strokeRoute`), rather than
@@ -1008,8 +1012,8 @@ exactly what `FORM_FLOAT`'s orbit plus the soma radius then spend. 0.44.
 **Every vertex of a figure is a neuron, and the figure is built by them flying
 in.** The owner, in turn: "not spawning, but neurons assembles", then "each
 edges of the wire frame must represent neurons, not some of it". ~110 large
-cells take the spread-out vertices; the **small cells** (`makeSmall`, 540 of
-each kind, a unit test checks that covers every mesh) take all the rest. They
+cells take the spread-out vertices; the **small cells** (`makeSmall`, enough of
+each kind for its biggest mesh, which a unit test checks) take all the rest. They
 drift with everything else, each flies to a vertex of its own (`assignSmall`
 pairs them by place, so nobody crosses the screen), and leaving plays it
 backwards. **There are no bare corners; do not bring one back.**
@@ -1025,17 +1029,12 @@ backwards. **There are no bare corners; do not bring one back.**
   or the eyes and lips fill in.
 - **A signal lights each one it passes** (`heat`).
 
-**The turn follows the scroll, never the clock.** `*_MESH_Z` is how near each
-vertex is to the viewer; `turnPoint` rotates about the upright axis. A figure
-arrives at `TURN` (0.75 rad), comes round as its stage settles and is square on
-from `TURN_REST` on; leaving, it turns on the other way. `updateTurn` snaps the
-last thousandth of a radian, so at rest the angle is exactly 0 and the figure
-holds still, as "Junction figures hold still and fire" demands. Perspective
-applies only to the depth the turn ADDS, so at 0 every vertex is exactly where
-the generator put it. None of this runs under reduced motion.
+**It arrives turned.** A figure comes in at `TURN` (0.75 rad) and comes round as
+its stage settles, square on from `TURN_REST`; leaving, it turns on the other way.
+That part follows the scroll. The spin below is added to it.
 
-- The generators print `Z` beside `XY`/`E`/`D`; `make-brain.js --write` writes
-  it. A unit test checks that every node has one.
+- The generators write `Z` (how near) and `N` (which way it faces, a hex digit each
+  for x, y and depth) beside `XY`/`E`/`D`. A unit test checks every node has both.
 - **Straight lines only.** Wires, neurites and cell bodies are all `lineTo`; the
   owner asked for no curves in the 3D graphics, and a unit test holds it. Circles
   stay for what is round (nuclei, boutons, signals).
@@ -1045,6 +1044,42 @@ the generator put it. None of this runs under reduced motion.
 
 Worst frame on a first pass down the page, 390x844, 4x CPU, main thread: 85ms
 before, 45 after; median 15.5 against 12.8.
+
+### Spinning and taking hold (stages 1, 5 and 7)
+
+The owner: "can we make the 3d wireframe spinning and interactable ?" This replaced
+an earlier rule that a figure stands still at rest. It must still not ripple or
+float; it turns as a solid.
+
+- **Spin**: starts once the figure is square on, one turn in ~24s (`SPIN_SPEED`),
+  the way it was already turning. **Drag** turns and tips it, a **flick** leaves it
+  spinning at that speed and easing back to its own, a **tap** stops and starts it.
+  Under reduced motion it never spins by itself and can still be dragged.
+- **`updateTurn` owns the angle, `spinShape` every vertex.** One pass a frame over
+  flat arrays (`entry.solid`) gives each vertex its place, scale and depth digit;
+  large cells, small cells, wires and signals all read that. Perspective is about
+  the figure's own centre (`FIGURE_DEPTH`), so turning cannot slide it into the copy.
+- **Square on it is exactly the generators' drawing**, hidden-line digits and all.
+  As it turns away, depth comes from the vertex normals instead (`turnedAway` is the
+  mix). They know what faces away, not what is covered, which is why square on keeps
+  the worked-out ones.
+- **The brain is `opaque`**: its far side is not drawn, nor are signals and numbers
+  there. Drawn faint, 3449 edges fill the outline solid. The face shows its inside
+  from behind (`solid.mean`); the arm is see-through.
+- **`pitch` stands a figure up before spinning it.** The arm and the face are drawn
+  from a little above. Spun about the screen's upright instead, the arm leaned like a
+  falling tower.
+- **`SMALL_COUNT` is per kind**: 1160 bio (the brain has 1154 vertices), 540 ai.
+- **`setupLandingSpin` (`js/app.js`) only says where the pointer went.** The engine
+  posts the held figure's box (`NeuralBG.figure`, `onfigure`); a drag starts inside it
+  and never on the copy, a link or a button. A finger turns it sideways only
+  (`touch-action: pan-y`), so an up-and-down swipe is still the page. The release speed
+  comes from the pointer's own timestamps, because frames are too coarse for a flick.
+- **"Drag to turn"** shows until the reader has done it once (`mesh_turned`).
+- **Cost**: level with the page before it. 390x844 at 4x CPU, two alternating runs,
+  engine frames over 8.3ms (the 120fps budget) 6.8% and 6.8% before, 5.5% and 5.5%
+  after. Getting there took flat arrays for the small cells and `glPaint.segment`,
+  which puts a wire straight into the buffer rather than through a path.
 
 ### The network band (stage 3)
 

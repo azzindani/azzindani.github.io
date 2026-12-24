@@ -3860,6 +3860,28 @@ html.lp-snap .footer { scroll-snap-align: end; }
 .lp-rail-mark:focus-visible .lp-rail-label { opacity: 1; transform: none; }
 .lp-rail-mark:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
 
+/* The figures can be turned by hand (setupLandingSpin in js/app.js). A finger
+   takes hold sideways; up and down is still the page. */
+.lp-split { touch-action: pan-y pinch-zoom; }
+body.mesh-over { cursor: grab; }
+body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.lp-spin-hint {
+    position: fixed;
+    z-index: 5;
+    transform: translate(-50%, 4px);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    padding: 3px 10px;
+    border-radius: var(--radius-sm, 4px);
+    background: rgba(var(--scrim-rgb), 0.85);
+    color: var(--color-text-secondary);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 400ms ease, transform 400ms ease;
+}
+.lp-spin-hint.is-on { opacity: 1; transform: translate(-50%, 0); }
+
 /* ── Responsive ──
    Below the split breakpoint the mesh has nowhere to evacuate to, so panels
    go full width and sit on a more opaque surface instead. */

@@ -499,34 +499,73 @@ test('a WebGL painter that cannot start hands over to the 2D one', async ({ page
     await expect.poll(() => litPixels(page)).toBeGreaterThan(5000);
 });
 
-test('a figure stops turning once its stage is at rest', async ({ page }) => {
-    // It turns in with the scroll and then holds: only the cells and the
-    // signals still move. Drawn on the main thread so it can be read.
+// Share of the lit pixels on the figure's half that stay as they are over ~0.9s.
+const heldShare = (page) => page.evaluate(async () => {
+    const c = document.getElementById('neural-bg'), x = c.getContext('2d');
+    const F = [];
+    for (let i = 0; i < 4; i++) {
+        F.push(x.getImageData(0, 0, c.width >> 1, c.height).data);
+        await new Promise(r => setTimeout(r, 300));
+    }
+    let lit = 0, same = 0;
+    for (let i = 3; i < F[0].length; i += 4) {
+        let lo = 255, hi = 0;
+        for (const f of F) { lo = Math.min(lo, f[i]); hi = Math.max(hi, f[i]); }
+        if (hi > 40) { lit++; if (hi - lo <= 12) same++; }
+    }
+    return lit > 5000 ? same / lit : -1;
+});
+const toFigure = async (page, stage) => {
+    await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.thread);
+    await page.evaluate((i) => {
+        const r = document.querySelectorAll('.lp-stage')[i].getBoundingClientRect();
+        scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' });
+    }, stage);
+    await page.waitForFunction(() => window.NeuralBG.figure, null, { timeout: 15000 });
+    return page.evaluate(() => {
+        const b = window.NeuralBG.figure;
+        return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    });
+};
+
+test('a figure spins at rest, and a tap holds it still', async ({ page }) => {
+    // Drawn on the main thread so it can be read.
     await drawInPage(page);
     await page.goto('/');
-    await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.thread);
+    const at = await toFigure(page, 1);
+    await expect.poll(() => heldShare(page), { timeout: 15000 }).toBeGreaterThan(0);
+    expect(await heldShare(page)).toBeLessThan(0.3);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.mouse.move(5, 300);
+    await expect.poll(() => heldShare(page), { timeout: 15000 }).toBeGreaterThan(0.35);
+});
+
+test('a figure can be taken hold of, and the copy beside it cannot', async ({ page }) => {
+    await page.goto('/');
+    const at = await toFigure(page, 1);
     await page.evaluate(() => {
-        const r = document.querySelectorAll('.lp-stage')[1].getBoundingClientRect();
-        scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' });
+        window.__turned = 0;
+        const turnBy = window.NeuralBG.turnBy;
+        window.NeuralBG.turnBy = (a, b) => { window.__turned += a; turnBy(a, b); };
     });
-    // Share of the lit pixels that stay as they are over ~0.9s. The wires are
-    // about half of what is lit; a figure still turning leaves next to none.
-    const held = () => page.evaluate(async () => {
-        const c = document.getElementById('neural-bg'), x = c.getContext('2d');
-        const F = [];
-        for (let i = 0; i < 4; i++) {
-            F.push(x.getImageData(0, 0, c.width >> 1, c.height).data);
-            await new Promise(r => setTimeout(r, 300));
-        }
-        let lit = 0, same = 0;
-        for (let i = 3; i < F[0].length; i += 4) {
-            let lo = 255, hi = 0;
-            for (const f of F) { lo = Math.min(lo, f[i]); hi = Math.max(hi, f[i]); }
-            if (hi > 40) { lit++; if (hi - lo <= 12) same++; }
-        }
-        return lit > 5000 ? same / lit : 0;
-    });
-    await expect.poll(held, { timeout: 15000 }).toBeGreaterThan(0.35);
+    const body = page.locator('body');
+    await page.mouse.move(at.x, at.y);
+    await expect(body).toHaveClass(/mesh-over/);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 120, at.y, { steps: 6 });
+    await expect(body).toHaveClass(/mesh-grabbed/);
+    await page.mouse.up();
+    await expect(body).not.toHaveClass(/mesh-grabbed/);
+    const turned = await page.evaluate(() => window.__turned);
+    expect(turned).toBeGreaterThan(0.1);
+    const copy = await page.locator('.lp-stage[data-stage="1"] .lp-lead').boundingBox();
+    await page.mouse.move(copy.x + 20, copy.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(copy.x + 160, copy.y + 10, { steps: 6 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => window.__turned)).toBe(turned);
 });
 
 test('leaving the landing page resets the background phase', async ({ page }) => {

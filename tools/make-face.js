@@ -39,6 +39,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { vertexNormals, writeMesh } = require('./make-brain.js');
 
 const OBJ = path.join(__dirname, 'data', 'mediapipe-canonical-face.obj');
 
@@ -391,7 +392,13 @@ function face() {
     // axis the canvas turns it on as its stage arrives.
     const zv = KP.map(p => p[2]), zc = (Math.min(...zv) + Math.max(...zv)) / 2;
     const z = zv.map(v => Math.round((v - zc) * k));
-    return { nodes, z, edges, depth, back, merged: merged.size, tris: F.length };
+    const faceNormals = F.map(t => {
+        const [a, b, c] = t.map(i => [P[i][0], -P[i][1], P[i][2]]);
+        const n = cross(sub(b, a), sub(c, a));
+        return [n[0], -n[1], n[2]];
+    });
+    const normals = vertexNormals(wires, faceNormals, ids);
+    return { nodes, z, edges, depth, normals, back, merged: merged.size, tris: F.length };
 }
 
 const fmt  = (n) => n.map(([x, y]) => `${x} ${y}`).join(' ');
@@ -418,6 +425,7 @@ module.exports = { face, fmt, fmtE };
 if (require.main === module) {
     const args = process.argv.slice(2);
     const r = face();
+    if (args.includes('--write')) writeMesh('HEAD', r);
     const i = args.indexOf('--svg');
     if (i >= 0) preview(r, args[i + 1]);
     console.error(`${r.nodes.length} nodes / ${r.edges.length} edges, ` +

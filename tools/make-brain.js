@@ -14,9 +14,13 @@
  * lines drawn heavy, ribs between them) read as an anatomy diagram.
  *
  * Seen from the brain's left, straight on, orthographic: the profile everyone
- * knows, with the temporal lobe, the cerebellum and the stem all in it. Edges
- * facing away or covered by a nearer lobe are dropped rather than drawn faint;
- * a brain is opaque, and its far side only tangles the near one.
+ * knows, with the temporal lobe, the cerebellum and the stem all in it.
+ *
+ * The WHOLE surface is written, both halves, because the canvas spins it. An
+ * edge that faces away or is covered by a nearer lobe in this view gets depth 0,
+ * and the canvas leaves those out: a brain is opaque, and its far side only
+ * tangles the near one. As it turns, the canvas works out what faces the viewer
+ * from each vertex's normal (BRAIN_MESH_N).
  *
  * Output is the 0..100 box the other graphs use, y DOWN, facing the viewer's
  * left; GRAPH_FIGURES mirrors it toward the copy. Deterministic.
@@ -91,7 +95,8 @@ function brain() {
                 l1 * A[2] + l2 * B[2] + l3 * C[2] > z + COVER;
         });
     }
-    const wires = [...faces.values()].filter(({ a, b, t }) => {
+    const wires = [...faces.values()].sort((p, q) => p.a - q.a || p.b - q.b);
+    const seen = wires.map(({ a, b, t }) => {
         if (!t.some(fi => facing[fi])) return false;
         let n = 0;
         for (const s of [0.2, 0.5, 0.8]) {
@@ -99,13 +104,23 @@ function brain() {
             if (covered(q[0], q[1], q[2], a, b)) n++;
         }
         return n < 2;
-    }).sort((p, q) => p.a - q.a || p.b - q.b);
+    });
 
-    // Depth: the edge's own z, 1 back .. 9 front.
+    // Depth: the edge's own z, 1 back .. 9 front, over the edges that are seen.
     const zs = wires.map(w => (P[w.a][2] + P[w.b][2]) / 2);
-    const sorted = zs.slice().sort((p, q) => p - q);
+    const sorted = zs.filter((z, i) => seen[i]).sort((p, q) => p - q);
     const z0 = sorted[Math.floor(sorted.length * BACK)], z1 = sorted[sorted.length - 1];
-    const depth = zs.map(z => 1 + Math.round(8 * Math.max(0, Math.min(1, (z - z0) / (z1 - z0)))));
+    const depth = zs.map((z, i) => seen[i]
+        ? 1 + Math.round(8 * Math.max(0, Math.min(1, (z - z0) / (z1 - z0)))) : 0);
+    // Outward normals, turned by the same sign as `facing`.
+    const sign = Math.sign(area[nearest]);
+    const normals = F.map(t => {
+        const [A, B, C] = t.map(i => P[i]);
+        const u = [0, 1, 2].map(k => B[k] - A[k]), v = [0, 1, 2].map(k => C[k] - A[k]);
+        return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+            .map(c => c * sign);
+    });
+
 
     const ids = [...new Set(wires.flatMap(w => [w.a, w.b]))].sort((p, q) => p - q);
     const idOf = new Map(ids.map((v, i) => [v, i]));
@@ -118,7 +133,35 @@ function brain() {
         z: ids.map(v => Math.round(P[v][2] * k)),
         edges: wires.map(w => [idOf.get(w.a), idOf.get(w.b)]),
         depth,
+        normals: vertexNormals(wires, normals, ids),
     };
+}
+
+// The way each vertex faces: the mean of the faces beside its wires, one hex
+// digit for each of x, y (down) and z (toward the viewer), 0 = -1 .. f = +1.
+function vertexNormals(wires, faceNormals, ids) {
+    const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map(c => c / l); };
+    const sum = new Map(ids.map(v => [v, [0, 0, 0]]));
+    for (const w of wires) {
+        for (const fi of w.t) {
+            const n = unit(faceNormals[fi]);
+            for (const v of [w.a, w.b]) { const q = sum.get(v); for (let k = 0; k < 3; k++) q[k] += n[k]; }
+        }
+    }
+    return ids.map(v => unit(sum.get(v)).map(c => Math.round((c + 1) * 7.5).toString(16)).join('')).join('');
+}
+
+// Replace one figure's arrays in js/neural-bg.js.
+function writeMesh(name, r) {
+    const flat = (l) => l.map(p => p.join(' ')).join(' ');
+    const out = constant(`${name}_MESH_XY`, flat(r.nodes)) + constant(`${name}_MESH_E`, flat(r.edges)) +
+        constant(`${name}_MESH_D`, r.depth.join('')) + constant(`${name}_MESH_Z`, r.z.join(' ')) +
+        constant(`${name}_MESH_N`, r.normals);
+    const src = fs.readFileSync(TARGET, 'utf8');
+    const re = new RegExp(`    const ${name}_MESH_XY =[\\s\\S]*?    const ${name}_MESH_Z =[\\s\\S]*?;\\n` +
+        `(    const ${name}_MESH_N =[\\s\\S]*?;\\n)?`);
+    if (!re.test(src)) throw new Error(`${name}_MESH_* not found in js/neural-bg.js`);
+    fs.writeFileSync(TARGET, src.replace(re, () => out));
 }
 
 // A flat string as a wrapped JS constant.
@@ -133,21 +176,10 @@ function constant(name, text) {
     return `    const ${name} =\n${lines.join(' +\n')};\n`;
 }
 
+module.exports = { brain, vertexNormals, writeMesh };
+
 if (require.main === module) {
     const r = brain();
-    const out = constant('BRAIN_MESH_XY', r.nodes.map(p => p.join(' ')).join(' ')) +
-        constant('BRAIN_MESH_E', r.edges.map(e => e.join(' ')).join(' ')) +
-        constant('BRAIN_MESH_D', r.depth.join('')) +
-        constant('BRAIN_MESH_Z', r.z.join(' '));
-    console.error(`${r.nodes.length} nodes / ${r.edges.length} edges`);
-    if (process.argv.includes('--write')) {
-        const src = fs.readFileSync(TARGET, 'utf8');
-        const re = /    const BRAIN_MESH_XY =[\s\S]*?    const BRAIN_MESH_Z =[\s\S]*?;\n/;
-        if (!re.test(src)) throw new Error('BRAIN_MESH_* not found in js/neural-bg.js');
-        fs.writeFileSync(TARGET, src.replace(re, () => out));
-    } else {
-        process.stdout.write(out);
-    }
+    console.error(`${r.nodes.length} nodes / ${r.edges.length} edges, ${r.depth.filter(d => d).length} seen`);
+    if (process.argv.includes('--write')) writeMesh('BRAIN', r);
 }
-
-module.exports = { brain };
