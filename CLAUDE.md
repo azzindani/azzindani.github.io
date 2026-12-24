@@ -511,18 +511,21 @@ public by construction; a `private` entry in the HF list is filtered anyway.
 The GitHub figure includes the profile-README repo, because the profile's own
 count does.
 
-- **The manifest count is the per-cell FALLBACK** — an API down, slow (6s
-  abort) or rate-limited (GitHub allows 60 anonymous calls an hour per
-  address) shows what the site itself lists rather than a dash.
+- **A failed lookup shows the last number this browser saw, then
+  `ARTIFACT_SNAPSHOT`** (the profiles' totals on a given day, in `js/app.js`;
+  refresh it when passing). GitHub allows 60 anonymous calls an hour per
+  ADDRESS, so readers on a shared one do reach it. The fallback used to be the
+  manifest's count, which put 20 on the page against 52 published.
 - **A complete answer is cached for an hour** in `localStorage`
-  (`artifact_counts`); a partial one is not, so a failed source is retried on
-  the next visit.
+  (`artifact_counts`); a partial one is stored already expired, so its numbers
+  are kept and the failed source is retried on the next visit.
 - **The e2e tests stub both APIs**, one answering and one failing, so they
   never depend on the network.
 - This sandbox cannot reach huggingface.co, so the live HF count was first
   verified on the deployed site, not locally.
 
-The fallback splits by what the thing IS, and host is only a proxy for it.
+The hero's latest row splits repos by what the thing IS, and host is only a
+proxy for it.
 HuggingFace separates datasets from models in the URL; GitHub does not, and it
 carries datasets too. So an entry may declare `artifact` to override the guess.
 Nothing needs the tag today: all 20 GitHub repos in the manifest read as code

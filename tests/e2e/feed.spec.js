@@ -314,16 +314,28 @@ test('landing stats count live from the HuggingFace and GitHub profiles', async 
     await expect(page.locator('.lp-stat-value')).toHaveText(['71', '9', '52']);
 });
 
-test('landing stats fall back to the manifest when the profiles cannot be read', async ({ page }) => {
+test('a failed profile lookup never shows the manifest count', async ({ page }) => {
     await page.route('https://huggingface.co/api/**', r => r.abort());
     await page.route('https://api.github.com/users/**', r => r.fulfill({ status: 403, body: '{}' }));
     await page.goto('/');
     const values = page.locator('.lp-stat-value');
-    await expect(values).toHaveCount(3);
-    // Placeholder em-dashes must have been replaced by the manifest's counts.
-    await expect(values.first()).toHaveText(/^\d+$/, { timeout: 10000 });
-    const texts = await values.allTextContents();
-    expect(texts.every(v => /^\d+$/.test(v.trim()))).toBe(true);
+    await expect(values).toHaveText([/^\d+$/, /^\d+$/, /^\d+$/], { timeout: 10000 });
+    const listed = await page.evaluate(async () => {
+        const m = await (await fetch('/content/posts.json')).json();
+        return (Array.isArray(m) ? m : m.posts)
+            .filter(p => p.type === 'repo' && (p.repo || '').includes('github.com')).length;
+    });
+    // The manifest lists what the site writes about, fewer than are published.
+    expect(Number(await values.nth(2).textContent())).toBeGreaterThan(listed);
+});
+
+test('a failed profile lookup keeps the last number seen', async ({ page }) => {
+    await page.route('https://huggingface.co/api/**', r => r.abort());
+    await page.route('https://api.github.com/users/**', r => r.fulfill({ status: 403, body: '{}' }));
+    await page.addInitScript(() => localStorage.setItem('artifact_counts',
+        JSON.stringify({ at: 1, counts: { dataset: 101, model: 11, code: 61 } })));
+    await page.goto('/');
+    await expect(page.locator('.lp-stat-value')).toHaveText(['101', '11', '61'], { timeout: 10000 });
 });
 
 test('topic ticker duplicates its track for a seamless loop', async ({ page }) => {

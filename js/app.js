@@ -1543,7 +1543,7 @@ function renderLandingPage() {
     // The live counts are two other hosts and the last thing on the page, so
     // they wait until the page has loaded and gone quiet.
     const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
-    const count = () => idle(() => { if (!gone) renderLandingStats(posts); }, { timeout: 2000 });
+    const count = () => idle(() => { if (!gone) renderLandingStats(); }, { timeout: 2000 });
     if (document.readyState === 'complete') count();
     else window.addEventListener('load', count, { once: true });
 }
@@ -1609,16 +1609,22 @@ function setupLandingPointer() {
 // without a token, so the count is public by construction, which is what a
 // heading about contribution needs.
 //
-// The manifest count is still the FALLBACK, per cell: if an API is down, slow
-// or rate-limited (GitHub allows 60 anonymous calls an hour per address) the
-// cell shows what the site itself lists rather than a dash. Results are kept
-// for an hour in localStorage, so returning to the landing page, or a reader
-// on a shared address, does not spend calls.
+// When a source cannot be read — down, slow, or rate-limited, and GitHub allows
+// only 60 anonymous calls an hour per ADDRESS, which a shared one uses up — the
+// cell falls back to the last number this browser saw, then to
+// ARTIFACT_SNAPSHOT. It used to fall back to the manifest, which lists what the
+// site writes about rather than what is published, and so read 20 against 52.
+// A complete answer is kept for an hour in localStorage, so returning to the
+// landing page does not spend calls.
 //
-// The fallback splits by what the thing IS. Host is a good enough proxy for two
-// of the three — HuggingFace separates datasets from models in the URL — but
-// not for GitHub, which carries datasets too. So an entry may declare
+// The latest row splits repos by what the thing IS. Host is a good enough proxy
+// for two of the three — HuggingFace separates datasets from models in the URL —
+// but not for GitHub, which carries datasets too. So an entry may declare
 // `artifact` and override the guess.
+
+// The profiles' public totals on 2026-12-24. Only a floor under a failed lookup;
+// refresh it when passing.
+const ARTIFACT_SNAPSHOT = { dataset: 83, model: 9, code: 52 };
 const ARTIFACT_LINKS = {
     dataset: 'https://huggingface.co/Azzindani',
     model:   'https://huggingface.co/Azzindani',
@@ -1634,11 +1640,13 @@ function artifactKind(post) {
     return url.includes('/datasets/') ? 'dataset' : 'model';
 }
 
-// One count per kind, or null where that source could not be read.
+// One count per kind. Never null: see ARTIFACT_SNAPSHOT.
 async function fetchArtifactCounts() {
+    let last = {};
     try {
         const c = JSON.parse(localStorage.getItem(ARTIFACT_COUNT_KEY) || 'null');
         if (c && Date.now() - c.at < ARTIFACT_COUNT_TTL) return c.counts;
+        last = (c && c.counts) || {};
     } catch { /* unreadable cache: fetch */ }
 
     const getJson = async (url) => {
@@ -1659,15 +1667,19 @@ async function fetchArtifactCounts() {
         .catch(() => null);
 
     const [dataset, model, code] = await Promise.all([hfCount('datasets'), hfCount('models'), ghCount]);
-    const counts = { dataset, model, code };
-    // Cache only a complete answer, so a failed source is retried next visit.
-    if (dataset !== null && model !== null && code !== null) {
-        try { localStorage.setItem(ARTIFACT_COUNT_KEY, JSON.stringify({ at: Date.now(), counts })); } catch {}
-    }
+    const live = { dataset, model, code };
+    const counts = {};
+    for (const k of Object.keys(live)) counts[k] = live[k] ?? last[k] ?? ARTIFACT_SNAPSHOT[k];
+    // An incomplete answer is stored already expired: its numbers are kept, and
+    // the failed source is retried next visit.
+    const complete = Object.values(live).every(v => v !== null);
+    try {
+        localStorage.setItem(ARTIFACT_COUNT_KEY, JSON.stringify({ at: complete ? Date.now() : 0, counts }));
+    } catch { /* storage off: counted again next time */ }
     return counts;
 }
 
-function renderLandingStats(postsPromise) {
+function renderLandingStats() {
     const host = document.getElementById('lp-stats');
     if (!host) return;
     const cell = (label, value, href) =>
@@ -1678,16 +1690,9 @@ function renderLandingStats(postsPromise) {
         cell('Datasets', d, ARTIFACT_LINKS.dataset) +
         cell('Models', m, ARTIFACT_LINKS.model) +
         cell('Code', c, ARTIFACT_LINKS.code);
-    const manifest = postsPromise.then(posts => {
-        const repos = posts.filter(p => p.type === 'repo' && p.repo);
-        const n = (kind) => repos.filter(p => artifactKind(p) === kind).length;
-        return { dataset: n('dataset'), model: n('model'), code: n('code') };
-    }).catch(() => ({ dataset: '—', model: '—', code: '—' }));
-
-    Promise.all([fetchArtifactCounts(), manifest]).then(([live, local]) => {
+    fetchArtifactCounts().then(n => {
         if (!document.getElementById('lp-stats')) return;   // route changed
-        const v = (k) => live[k] ?? local[k];
-        host.innerHTML = row(v('dataset'), v('model'), v('code'));
+        host.innerHTML = row(n.dataset, n.model, n.code);
         host.querySelectorAll('.reveal').forEach(el => el.classList.add('in-view'));
     });
 }
