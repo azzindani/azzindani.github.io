@@ -453,6 +453,7 @@ function createEngine(ENV) {
         WIRE_ALPHA_BASE: 0.28,
         WIRE_ALPHA_FORM: 0.72,    // wiring that draws a formation, not texture
         WIRE_ALPHA_ACTIVE: 0.85,
+        WIRE_LIT_MIN: 0.55,       // the least of that a wire carrying a signal shows
         WIRE_WIDTH_BASE: 0.7,
         WIRE_WIDTH_ACTIVE: 1.6,
         // A held figure IS the screen for that stage, so its own wiring is
@@ -2686,12 +2687,20 @@ function createEngine(ENV) {
             const cur = best.get(key);
             if (!cur || cost < cur.cost) best.set(key, { cost, a, b });
         });
+        // Which wire each step of a route runs on, so a signal knows whether the
+        // wire under it is there to be seen (wires.key, wires.knit).
+        const wireOf = new Map();
+        shape.edges.forEach(([a, b], i) => { wireOf.set(a * N + b, i); wireOf.set(b * N + a, i); });
+        const withWires = (path) => {
+            path.on = path.slice(1).map((v, k) => wireOf.get(path[k] * N + v));
+            return path;
+        };
         const linkEdges = [], linkPaths = [], linkPathsRev = [];
         for (const { a, b } of best.values()) {
             const path = trace(a).reverse().concat(trace(b));
             linkEdges.push([path[0], path[path.length - 1]]);
-            linkPaths.push(path);
-            linkPathsRev.push(path.slice().reverse());
+            linkPaths.push(withWires(path));
+            linkPathsRev.push(withWires(path.slice().reverse()));
         }
         // The routes ride on the edge list itself, so whatever wires from
         // these edges reads the routes that belong to them.
@@ -2772,7 +2781,8 @@ function createEngine(ENV) {
                 const len = (a, b) => Math.hypot(all[b].x - all[a].x, all[b].y - all[a].y, all[b].d - all[a].d);
                 const E = shape.edges.length;
                 entry.wires = { n: E, a: new Uint16Array(E), b: new Uint16Array(E), d: new Uint8Array(E),
-                    len: new Float32Array(E), key: new Uint8Array(E), order: new Uint16Array(E) };
+                    len: new Float32Array(E), key: new Uint8Array(E), order: new Uint16Array(E),
+                    knit: new Uint8Array(E) };
                 // The nearest and the shortest of each vertex's wires: as drawn
                 // square on (flat), and in space.
                 const near = entry.solid.rest = new Uint8Array(N);
@@ -3277,7 +3287,8 @@ function createEngine(ENV) {
     function updateNeurons(dt) {
         const halfW = W / 2 + 100, halfH = H / 2 + 100, halfD = CFG.DEPTH_RANGE / 2;
         driftSmall(small.ai, dt); driftSmall(small.bio, dt);
-        for (const n of neurons) {
+        for (let i = 0; i < neurons.length; i++) {
+            const n = neurons[i];
             n.x += n.vx * dt; n.y += n.vy * dt; n.z += n.vz * dt;
             n.pulsePhase += 0.02 * dt;
 
@@ -3288,12 +3299,14 @@ function createEngine(ENV) {
             n.vz += (n.bvz - n.vz) * 0.035 * dt;
 
             // Wrap around bounds
-            if (n.x < -halfW) n.x = halfW;
-            else if (n.x > halfW) n.x = -halfW;
-            if (n.y < -halfH) n.y = halfH;
-            else if (n.y > halfH) n.y = -halfH;
-            if (n.z < -halfD) n.z = halfD;
-            else if (n.z > halfD) n.z = -halfD;
+            const x = n.x, y = n.y, z = n.z;
+            if (x < -halfW) n.x = halfW;
+            else if (x > halfW) n.x = -halfW;
+            if (y < -halfH) n.y = halfH;
+            else if (y > halfH) n.y = -halfH;
+            if (z < -halfD) n.z = halfD;
+            else if (z > halfD) n.z = -halfD;
+            if (n.x !== x || n.y !== y || n.z !== z) letGo(i);
         }
     }
 
@@ -3450,45 +3463,44 @@ function createEngine(ENV) {
     // disappear. Dropping is what rupture already does to every signal at once.
     function cullOrphanSignals() {
         if (!signals.length) return;
-        const live = new Set();
+        const live = new Map();
         for (const c of connections) {
             const lo = c.i < c.j ? c.i : c.j, hi = c.i < c.j ? c.j : c.i;
-            live.add(lo * 10000 + hi);
+            live.set(lo * 10000 + hi, c);
         }
         for (let k = signals.length - 1; k >= 0; k--) {
             const s = signals[k];
             const lo = s.fromIdx < s.toIdx ? s.fromIdx : s.toIdx;
             const hi = s.fromIdx < s.toIdx ? s.toIdx : s.fromIdx;
-            if (!live.has(lo * 10000 + hi)) signals.splice(k, 1);
+            const c = live.get(lo * 10000 + hi);
+            // The same two cells can be joined another way now: straight across in
+            // the drift, along the mesh in a figure. A signal still on the old way
+            // is on no wire at all.
+            if (!c || (s.path !== c.path && s.path !== c.pathRev)) signals.splice(k, 1);
         }
     }
 
-    // A trail keeps one point per 60th of a second, not per frame, or it would be
-    // half as long on a 120Hz screen. Between those the newest point moves.
-    function pushTrail(sig, p) {
-        const t = sig.trail;
-        if (t.length > 1 && tick - sig.trailAt < 0.9) { t[t.length - 1] = p; return; }
-        sig.trailAt = tick;
-        t.push(p);
-        if (t.length > CFG.TRAIL_LENGTH) t.shift();
+    // A cell drifting off one edge comes back on the opposite one, and its wires
+    // would stretch right across the screen until the next rebuild, taking their
+    // signals with them. They are let go instead; it is wired again within a second.
+    function letGo(i) {
+        for (let k = connections.length - 1; k >= 0; k--) {
+            const c = connections[k];
+            if (!c.structured && (c.i === i || c.j === i)) connections.splice(k, 1);
+        }
+        for (let k = signals.length - 1; k >= 0; k--) {
+            if (!signals[k].path && (signals[k].fromIdx === i || signals[k].toIdx === i)) signals.splice(k, 1);
+        }
+        for (const b of numberBubbles) if (b.idx === i) b.age = b.maxAge;
     }
 
     function updateSignals(dt) {
         // Advance existing
         for (let k = signals.length - 1; k >= 0; k--) {
             const sig = signals[k];
+            // The wire under it came apart as the figure did (see render).
+            if (sig.lost) { signals.splice(k, 1); continue; }
             sig.progress += sig.speed * dt;
-
-            // Record trail point (current 3D pos)
-            const a = neurons[sig.fromIdx], b = neurons[sig.toIdx];
-            if (a && b && !sig.path) {           // a route's trail is screen-space, kept by the draw
-                const t = sig.progress;
-                pushTrail(sig, {
-                    x: a.wx + (b.wx - a.wx) * t,
-                    y: a.wy + (b.wy - a.wy) * t,
-                    z: a.wz + (b.wz - a.wz) * t,
-                });
-            }
 
             if (signals[k].progress >= 1) {
                 triggerArrival(signals[k].toIdx);
@@ -3504,15 +3516,7 @@ function createEngine(ENV) {
                     if (candidates.length > 0) {
                         const pick = candidates[Math.floor(Math.random() * candidates.length)];
                         const fwd = pick.i === targetIdx;
-                        const fromI = fwd ? pick.i : pick.j;
-                        const toI = fwd ? pick.j : pick.i;
-                        signals.push({
-                            fromIdx: fromI, toIdx: toI,
-                            progress: 0, speed: CFG.SIGNAL_SPEED * rand(0.8, 1.2),
-                            type: targetKind,
-                            trail: [],
-                            path: pick.path ? (fwd ? pick.path : pick.pathRev) : null,
-                        });
+                        launchSignal(pick, fwd);
                     }
                 }
                 signals.splice(k, 1);
@@ -3543,18 +3547,25 @@ function createEngine(ENV) {
         }
     }
 
-    // Send one signal down a wire; `dir` true runs it i -> j.
+    // Send one signal down a wire; `dir` true runs it i -> j. False if there is
+    // no wire to run on yet: a mesh route is only there once every wire along it
+    // has knit, and a signal sent sooner flies through open space.
     function launchSignal(conn, dir) {
+        if (conn.path) {
+            const knit = formJunctionShape && formJunctionShape.wires.knit;
+            if (!knit || conn.path.on.some(e => knit[e] < 3)) return false;
+        }
         signals.push({
             fromIdx: dir ? conn.i : conn.j,
             toIdx: dir ? conn.j : conn.i,
             progress: 0,
             speed: CFG.SIGNAL_SPEED * sigSpeedMul * rand(0.7, 1.3),
             type: conn.type,
-            trail: [],   // 3D positions of recent points (for afterglow)
             // A junction route, oriented the way this signal runs.
             path: conn.path ? (dir ? conn.path : conn.pathRev) : null,
+            lost: false,
         });
+        return true;
     }
 
     // ── Stimulus: the page making particular cells fire ──
@@ -3568,7 +3579,8 @@ function createEngine(ENV) {
     // box, so it means the same place at every size and in both layouts.
     function fireFrom(i, max) {
         const n = neurons[i];
-        if (!n || n.presence < CFG.PRESENCE_CONNECT_MIN) return;
+        // Never a ghost: its lit wires would be drawn right across the figure.
+        if (!n || n.presence < 0.5) return;
         n.pulseUntil = tick + CFG.ARRIVAL_PULSE_FRAMES;
         // Over the ambient cap, or a busy figure would answer the page with
         // nothing; bounded, so a pointer cannot flood it.
@@ -3578,8 +3590,7 @@ function createEngine(ENV) {
             const conn = connections[(from + k) % connections.length];
             if (conn.i !== i && conn.j !== i) continue;
             if (formDirected && conn.structured && conn.i !== i) continue;
-            launchSignal(conn, conn.i === i);
-            max--;
+            if (launchSignal(conn, conn.i === i)) max--;
         }
     }
 
@@ -3587,7 +3598,7 @@ function createEngine(ENV) {
         if (reducedMotion || !active || !projSx) return;
         let best = -1, d2 = CFG.STIM_REACH * CFG.STIM_REACH;
         for (let i = 0; i < neurons.length; i++) {
-            if (neurons[i].presence < CFG.PRESENCE_CONNECT_MIN || neurons[i].formVis < 0.5) continue;
+            if (neurons[i].presence < 0.5 || neurons[i].formVis < 0.5) continue;
             const dx = projSx[i] - x, dy = projSy[i] - y;
             const d = dx * dx + dy * dy;
             if (d < d2) { d2 = d; best = i; }
@@ -3652,23 +3663,20 @@ function createEngine(ENV) {
         // with nothing anywhere near them — which is most of what read as the
         // bubbles being detached from the cells.
         if (n.presence < 0.35 || n.formVis < 0.5) return;
-        // Spawn on the DISPLAY position, not the raw drift one. `n.x/y/z` is
-        // where the neuron would be with no lane offset and no formation pull;
-        // during a head stage that is most of a screen away from where the cell
-        // is actually drawn, and the number pops off on its own in open space.
-        // Everything else downstream reads n.wx/wy/wz — so does this.
+        // One at a time to a cell, or a busy one prints a pile nobody can read.
+        for (const b of numberBubbles) if (b.idx === idx && b.age < b.maxAge * 0.6) return;
+        // Held as an offset from its CELL, not as a place on the screen: the cell
+        // goes on drifting, or round with its figure, and a number left where the
+        // cell was a second ago belongs to nothing.
         const r = n.radius * (n.formShrink ?? formShrink);
         numberBubbles.push({
-            x: n.wx + rand(-r, r),
-            y: n.wy - r * 1.6,
-            z: n.wz,
+            idx,
+            x: rand(-r, r),
+            y: -r * 1.6,
             vx: rand(-0.15, 0.15),
             vy: -CFG.BUBBLE_RISE - rand(0, 0.25),
             text: randomFloatText(),
             kind: n.kind,
-            // The cell can keep fading after the bubble is spawned; carry its
-            // presence so the number goes with it instead of outliving it.
-            presence: n.presence,
             age: 0,
             maxAge: CFG.BUBBLE_LIFE_FRAMES,
         });
@@ -3918,31 +3926,28 @@ function createEngine(ENV) {
         return held;
     }
 
-    // A point a fraction t of the way along a junction route, by length, on
-    // the vertices as placed this frame. Into `out`; false if a vertex of the
-    // route has nowhere to be.
-    function routePoint(path, t, out) {
+    // Measure a junction route on the vertices as placed this frame: how far
+    // along it each vertex is, into routeAt. Its whole length, or NaN if a vertex
+    // of the route has nowhere to be.
+    let routeAt = new Float32Array(64);
+    function measureRoute(path) {
         const vp = junctionPos;
-        let total = 0;
+        if (routeAt.length < path.length) routeAt = new Float32Array(path.length * 2);
+        let d = routeAt[0] = 0;
         for (let k = 1; k < path.length; k++) {
-            const a = path[k - 1], b = path[k];
-            total += Math.hypot(vp[2 * b] - vp[2 * a], vp[2 * b + 1] - vp[2 * a + 1]);
+            const a = 2 * path[k - 1], b = 2 * path[k];
+            const dx = vp[b] - vp[a], dy = vp[b + 1] - vp[a + 1];
+            routeAt[k] = d += Math.sqrt(dx * dx + dy * dy);
         }
-        if (!(total >= 0)) return false;                  // NaN
-        let want = t * total;
-        for (let k = 1; k < path.length; k++) {
-            const a = path[k - 1], b = path[k];
-            const ax = vp[2 * a], ay = vp[2 * a + 1], bx = vp[2 * b], by = vp[2 * b + 1];
-            const l = Math.hypot(bx - ax, by - ay);
-            if (want <= l || k === path.length - 1) {
-                const u = l > 0 ? Math.min(1, want / l) : 0;
-                out.x = ax + (bx - ax) * u; out.y = ay + (by - ay) * u;
-                out.v = u < 0.5 ? a : b;
-                return true;
-            }
-            want -= l;
-        }
-        return false;
+        return d;
+    }
+    // The point a distance d along the route just measured, on its k-th wire.
+    function onRoute(path, k, d, out) {
+        const vp = junctionPos, a = 2 * path[k - 1], b = 2 * path[k];
+        const l = routeAt[k] - routeAt[k - 1];
+        const u = l > 0 ? Math.min(1, Math.max(0, (d - routeAt[k - 1]) / l)) : 0;
+        out.x = vp[a] + (vp[b] - vp[a]) * u; out.y = vp[a + 1] + (vp[b + 1] - vp[a + 1]) * u;
+        out.v = u < 0.5 ? path[k - 1] : path[k];
     }
 
     // Light the small cell on a vertex a signal is passing.
@@ -3958,27 +3963,23 @@ function createEngine(ENV) {
         if (i >= 0) S.hot[i] = tick;
     }
 
-    // How much of a vertex can be seen: all of it, unless the figure is solid and
-    // the vertex is round the back.
-    function routeSeen(v) {
-        const S = formJunctionShape && formJunctionShape.solid;
-        return S && S.opaque ? 1 - (1 - Math.min(1, S.near[v])) * formAmount : 1;
-    }
-
-    // Stroke a junction route as one polyline.
+    // Stroke a junction route as one polyline, over the wires that are drawn:
+    // not round the back of a solid figure, nor where it has yet to knit.
     function strokeRoute(path) {
-        const vp = junctionPos;
+        const vp = junctionPos, key = formJunctionShape.wires.key;
         ctx.beginPath();
         let pen = false;
         for (let k = 1; k < path.length; k++) {
-            const a = path[k - 1], b = path[k];
-            // Round the back of a solid figure it is not seen.
-            if (Math.min(routeSeen(a), routeSeen(b)) < 0.5) { pen = false; continue; }
-            if (!pen) ctx.moveTo(vp[2 * a], vp[2 * a + 1]);
-            ctx.lineTo(vp[2 * b], vp[2 * b + 1]);
+            if (!key[path.on[k - 1]]) { pen = false; continue; }
+            const a = 2 * path[k - 1], b = 2 * path[k];
+            if (!pen) ctx.moveTo(vp[a], vp[a + 1]);
+            ctx.lineTo(vp[b], vp[b + 1]);
             pen = true;
         }
+        // Mitred, a sharp corner grows a spike that sticks out past the mesh.
+        ctx.lineJoin = 'round';
         ctx.stroke();
+        ctx.lineJoin = 'miter';
     }
 
     // Every wire of a junction figure (GRAPH_FIGURES.junctions). Most run to a
@@ -3992,16 +3993,12 @@ function createEngine(ENV) {
     // A few dozen strokes for the lot, and the depth is what turns a flat
     // outline into a surface: the nose and near cheek come forward, the
     // silhouette and the far side seen through the mask fall back.
-    function drawJunctionWires() {
+    //
+    // Sorted before anything is drawn, because the lit routes and the signals
+    // ask which wires are there: `knit` 0 is a wire that has not come together,
+    // `key` 0 one that is not drawn, for that or for being round the back.
+    function sortJunctionWires() {
         const shape = formJunctionShape;
-        if (!shape || !junctionsPlaced) return;
-        const fade = Math.min(1, Math.max(0, (formAmount - CFG.KNIT_FROM) / 0.2));
-        const ai = shape.kind === 'ai';
-        const alpha = Math.min(0.95, CFG.WIRE_ALPHA_FORM * formWireAlpha * fade
-            * (ai ? aiPresence : bioPresence) * tissueBoost);
-        if (alpha < 0.02) return;
-        const width = CFG.WIRE_WIDTH_FORM * formWireWidth * shape.wireScale;
-        const vp = junctionPos;
         // A wire joins two neurons, so while they are still flying in it is only
         // there once they are near each other, and firms up as they close: the
         // figure knits itself together out of its cells. In three steps, so it
@@ -4013,22 +4010,38 @@ function createEngine(ENV) {
         // at a time, or a wire visibly changes weight as it comes round.
         const T = shape.solid, wires = shape.wires, w = turnedAway;
         const from = wireFrom.fill(0);
+        const vp = junctionPos;
         for (let i = 0; i < wires.n; i++) {
             const a = wires.a[i], b = wires.b[i];
             const u = wires.d[i] + ((T.near[a] + T.near[b]) / 2 - wires.d[i]) * w;
             const ax = vp[2 * a], ay = vp[2 * a + 1], bx = vp[2 * b], by = vp[2 * b + 1];
             let st = 3;
-            if (ax !== ax || bx !== bx || (T.opaque && u < 0.25)) st = 0;   // NaN: a slot with no neuron
+            if (ax !== ax || bx !== bx) st = 0;   // NaN: a slot with no neuron
             else if (steps > 1) {
                 const dx = bx - ax, dy = by - ay;
                 const over = (Math.sqrt(dx * dx + dy * dy) - wires.len[i] * 1.3) / reach;
                 st = over >= 1 ? 0 : over <= 0 ? 3 : Math.ceil((1 - over) * 3);
             }
+            wires.knit[i] = st;
+            if (T.opaque && u < 0.25) st = 0;
             const key = wires.key[i] = st ? Math.round(u * 2) * 3 + st : 0;
             from[key + 1]++;
         }
         for (let q = 1; q < from.length; q++) from[q] += from[q - 1];
         for (let i = 0; i < wires.n; i++) wires.order[from[wires.key[i]]++] = i;
+    }
+
+    function drawJunctionWires() {
+        const shape = formJunctionShape;
+        if (!shape || !junctionsPlaced) return;
+        const fade = Math.min(1, Math.max(0, (formAmount - CFG.KNIT_FROM) / 0.2));
+        const ai = shape.kind === 'ai';
+        const alpha = Math.min(0.95, CFG.WIRE_ALPHA_FORM * formWireAlpha * fade
+            * (ai ? aiPresence : bioPresence) * tissueBoost);
+        if (alpha < 0.02) return;
+        const width = CFG.WIRE_WIDTH_FORM * formWireWidth * shape.wireScale;
+        const vp = junctionPos;
+        const T = shape.solid, wires = shape.wires, from = wireFrom;
         // from[key] is now where that key's run ends.
         for (let key = 1; key < 58; key++) {
             const lo = from[key - 1], hi = from[key];
@@ -4097,21 +4110,24 @@ function createEngine(ENV) {
             zSortedIdx[j + 1] = cur;
         }
 
-        // Build a set of "wire is currently carrying a signal" pairs so we can
-        // light those wires up as the data travels through them. Plain object
-        // is faster than Set for these small lookups.
+        // How lit each wire carrying a signal is, so it shows the way the data is
+        // going. It comes up as the signal leaves and goes down as it lands: a
+        // long wire switched on and off is a flash. Plain object is faster than
+        // Map for these small lookups.
         const activeWires = Object.create(null);
         for (let s = 0; s < signals.length; s++) {
             const sig = signals[s];
             const lo = sig.fromIdx < sig.toIdx ? sig.fromIdx : sig.toIdx;
             const hi = sig.fromIdx < sig.toIdx ? sig.toIdx : sig.fromIdx;
-            activeWires[lo * 10000 + hi] = 1;
+            const key = lo * 10000 + hi, t = sig.progress;
+            activeWires[key] = Math.max(activeWires[key] || 0.3, Math.min(1, t * 8, (1 - t) * 8));
         }
 
         ctx.lineCap = 'round';
         // A junction figure's vertices, placed once for everything below that
         // reads them: its wires, its lit routes and the signals on them.
         junctionsPlaced = placeJunctions();
+        if (junctionsPlaced) sortJunctionWires();
         // Draw connections (wires) — visible enough to read as a network.
         for (let c = 0; c < connections.length; c++) {
             const conn = connections[c];
@@ -4125,11 +4141,13 @@ function createEngine(ENV) {
             if ((sax < -wpad && sbx < -wpad) || (sax > W + wpad && sbx > W + wpad) ||
                 (say < -wpad && sby < -wpad) || (say > H + wpad && sby > H + wpad)) continue;
             const avgScale = (sa + sb) * 0.5;
+            const lo = i < j ? i : j, hi = i < j ? j : i;
+            const lit = activeWires[lo * 10000 + hi] || 0, isActive = lit > 0;
+            // A long wire is barely there, which is right until it carries a
+            // signal: a bright dot on a line nobody can see is a dot on no line.
             const distFalloff = conn.structured
                 ? 1                                  // diagram wiring, not proximity
-                : Math.max(0.15, 1 - conn.dist / connDist);
-            const lo = i < j ? i : j, hi = i < j ? j : i;
-            const isActive = activeWires[lo * 10000 + hi] === 1;
+                : Math.max(0.15, 1 - conn.dist / connDist, CFG.WIRE_LIT_MIN * Math.min(1, lit * 2));
             // A junction figure strokes its own edges, cell-to-cell ones
             // included, by depth (drawJunctionWires). Here only a wire a signal
             // is lighting is drawn again, as the highlight.
@@ -4137,9 +4155,9 @@ function createEngine(ENV) {
 
             // A formation's own wiring *is* the picture, so it is drawn far
             // stronger than ambient proximity wiring, which is only texture.
-            const wireBase = conn.structured
-                ? (isActive ? CFG.WIRE_ALPHA_ACTIVE : CFG.WIRE_ALPHA_FORM * formWireAlpha)
-                : (isActive ? CFG.WIRE_ALPHA_ACTIVE : CFG.WIRE_ALPHA_BASE);
+            const restAlpha = !conn.structured ? CFG.WIRE_ALPHA_BASE
+                : formJunctionShape ? 0 : CFG.WIRE_ALPHA_FORM * formWireAlpha;
+            const wireBase = restAlpha + (CFG.WIRE_ALPHA_ACTIVE - restAlpha) * lit;
             const wireGlow = 1 + (Math.min(a.formGlow, b.formGlow) - 1) * formAmount;
             // tissueBoost belongs here as much as on the dust. It used to apply
             // to dust alone, which is why the light theme looked washed out the
@@ -4171,7 +4189,7 @@ function createEngine(ENV) {
             }
             const restWidth = conn.structured
                 ? CFG.WIRE_WIDTH_FORM * formWireWidth * fine : CFG.WIRE_WIDTH_BASE;
-            const baseWidth = (isActive ? CFG.WIRE_WIDTH_ACTIVE : restWidth) * avgScale;
+            const baseWidth = (restWidth + (CFG.WIRE_WIDTH_ACTIVE - restWidth) * lit) * avgScale;
 
             // Bridge connections used to allocate a linear gradient per frame
             // (very expensive). Use the average kind color instead — visually
@@ -4191,7 +4209,7 @@ function createEngine(ENV) {
                 const glowColor = conn.type === 'bridge' ? CFG.COLOR_SIGNAL_BRIDGE
                     : conn.type === 'ai' ? CFG.COLOR_SIGNAL_AI : CFG.COLOR_SIGNAL_BIO;
                 ctx.lineWidth = baseWidth + 3 * avgScale;
-                ctx.strokeStyle = rgba(glowColor, baseAlpha * 0.35);
+                ctx.strokeStyle = rgba(glowColor, baseAlpha * 0.35 * lit);
                 if (conn.path && junctionsPlaced) strokeRoute(conn.path);
                 else drawWirePathRaw(sax, say, sbx, sby);
                 ctx.lineWidth = baseWidth;
@@ -4244,27 +4262,35 @@ function createEngine(ENV) {
         }
 
         // Draw signals (with motion trails)
+        //
+        // Both are placed ON THE WIRE, as it is this frame. The trail is the
+        // stretch of it just behind the signal, not a record of where the signal
+        // has been: the wire moves (cells drift, a figure turns), and a trail of
+        // old positions was left hanging in space beside it.
+        const TL = CFG.TRAIL_LENGTH, at = routeScratch;
         for (let s = 0; s < signals.length; s++) {
             const sig = signals[s];
             const a = neurons[sig.fromIdx], b = neurons[sig.toIdx];
             if (!a || !b) continue;
-            const t = sig.progress;
-            let px, py, ps;
-            if (sig.path) {
-                // On a junction route: along the mesh, in screen space, with
-                // its trail recorded here rather than in world space.
-                if (!junctionsPlaced || !routePoint(sig.path, t, routeScratch)) continue;
-                px = routeScratch.x; py = routeScratch.y; ps = 1;
-                heat(routeScratch.v);
-                pushTrail(sig, { x: px, y: py, screen: true });
-                if (routeSeen(routeScratch.v) < 0.5) continue;
+            const t = Math.min(1, sig.progress);
+            // No brighter than the wire it is on.
+            const seen = Math.min(1, a.presence, b.presence);
+            if (seen < 0.05) continue;
+            const path = sig.path;
+            let px, py, ps, wire = 0, total = 0, wires = null;
+            if (path) {
+                // On a junction route: along the mesh, in screen space.
+                if (!junctionsPlaced || !((total = measureRoute(path)) >= 0)) { sig.lost = true; continue; }
+                wires = formJunctionShape.wires;
+                for (wire = 1; wire < path.length - 1 && routeAt[wire] < t * total; wire++);
+                if (!wires.knit[path.on[wire - 1]]) { sig.lost = true; continue; }
+                onRoute(path, wire, t * total, at);
+                px = at.x; py = at.y; ps = 1;
+                heat(at.v);
             } else {
-                const sx = a.wx + (b.wx - a.wx) * t;
-                const sy = a.wy + (b.wy - a.wy) * t;
-                const sz = a.wz + (b.wz - a.wz) * t;
-                ps = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + sz);
-                px = sx * ps + W / 2;
-                py = sy * ps + H / 2;
+                ps = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + a.wz + (b.wz - a.wz) * t);
+                px = (a.wx + (b.wx - a.wx) * t) * ps + W / 2;
+                py = (a.wy + (b.wy - a.wy) * t) * ps + H / 2;
             }
 
             let color, r, glowR;
@@ -4276,35 +4302,41 @@ function createEngine(ENV) {
                 color = CFG.COLOR_SIGNAL_BIO; r = 2.5 * ps; glowR = 7 * ps;
             }
 
-            // Trail — fading line through trail points (skip when degraded).
-            if (perfLevel === 1 && sig.trail.length > 1) {
-                const tl = sig.trail.length;
-                for (let i = 1; i < tl; i++) {
-                    const t0 = sig.trail[i - 1], t1 = sig.trail[i];
-                    let x0, y0, x1, y1;
-                    if (t0.screen) {
-                        x0 = t0.x; y0 = t0.y; x1 = t1.x; y1 = t1.y;
+            // Trail: from the signal back, fading (skip when degraded).
+            if (perfLevel === 1) {
+                const step = sig.speed;              // how far it goes in a tick
+                let x1 = px, y1 = py, k = wire;
+                for (let i = TL; i > 0 && t - (TL - i) * step > 0; i--) {
+                    const t0 = Math.max(0, t - (TL - i + 1) * step), f = i / TL;
+                    ctx.strokeStyle = rgba(color, f * 0.45 * ps * seen);
+                    ctx.lineWidth = f * r * 1.4;
+                    if (path) {
+                        // Round each corner it has passed, not across it.
+                        for (;;) {
+                            const turn = k > 1 && routeAt[k - 1] > t0 * total;
+                            onRoute(path, k, turn ? routeAt[k - 1] : t0 * total, at);
+                            if (wires.key[path.on[k - 1]]) drawWirePathRaw(at.x, at.y, x1, y1);
+                            x1 = at.x; y1 = at.y;
+                            if (!turn) break;
+                            k--;
+                        }
                     } else {
-                        const ps0 = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + t0.z);
-                        const ps1 = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + t1.z);
-                        x0 = t0.x * ps0 + W / 2; y0 = t0.y * ps0 + H / 2;
-                        x1 = t1.x * ps1 + W / 2; y1 = t1.y * ps1 + H / 2;
+                        const p0 = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + a.wz + (b.wz - a.wz) * t0);
+                        const x0 = (a.wx + (b.wx - a.wx) * t0) * p0 + W / 2;
+                        const y0 = (a.wy + (b.wy - a.wy) * t0) * p0 + H / 2;
+                        drawWirePathRaw(x0, y0, x1, y1);
+                        x1 = x0; y1 = y0;
                     }
-                    const segAlpha = (i / tl) * 0.45 * ps;
-                    ctx.strokeStyle = rgba(color, segAlpha);
-                    ctx.lineWidth = (i / tl) * r * 1.4;
-                    ctx.beginPath();
-                    ctx.moveTo(x0, y0);
-                    ctx.lineTo(x1, y1);
-                    ctx.stroke();
                 }
             }
+            // Round the back of a solid figure, it runs on unseen.
+            if (path && !wires.key[path.on[wire - 1]]) continue;
 
             // Glow — radial gradient is one of the more expensive ops, but we
             // only have a few signals so this is acceptable.
             if (perfLevel === 1) {
                 const grd = ctx.createRadialGradient(px, py, 0, px, py, glowR);
-                grd.addColorStop(0, rgba(color, 0.7 * ps));
+                grd.addColorStop(0, rgba(color, 0.7 * ps * seen));
                 grd.addColorStop(1, rgba(color, 0));
                 ctx.fillStyle = grd;
                 ctx.beginPath();
@@ -4313,7 +4345,7 @@ function createEngine(ENV) {
             }
 
             // Core
-            ctx.fillStyle = rgba(color, Math.min(1, 0.95 * ps));
+            ctx.fillStyle = rgba(color, Math.min(1, 0.95 * ps) * seen);
             ctx.beginPath();
             ctx.arc(px, py, r, 0, Math.PI * 2);
             ctx.fill();
@@ -4371,12 +4403,12 @@ function createEngine(ENV) {
         if (perfLevel === 1) {
             for (let i = 0; i < numberBubbles.length; i++) {
                 const b = numberBubbles[i];
-                const ps = CFG.PERSPECTIVE / (CFG.PERSPECTIVE + b.z);
-                if (ps < 0.2) continue;
-                const px = b.x * ps + W / 2;
-                const py = b.y * ps + H / 2;
+                const n = neurons[b.idx], ps = projS[b.idx];
+                if (!n || ps < 0.2) continue;
+                const px = projSx[b.idx] + b.x * ps;
+                const py = projSy[b.idx] + b.y * ps;
                 const lifeFrac = 1 - b.age / b.maxAge;
-                const alpha = Math.min(1, lifeFrac * 1.4) * ps * b.presence;
+                const alpha = Math.min(1, lifeFrac * 1.4) * ps * n.presence * (n.formVis ?? 1);
                 if (alpha < 0.02) continue;
 
                 const color = b.kind === 'ai' ? CFG.COLOR_SIGNAL_AI : CFG.COLOR_SIGNAL_BIO;

@@ -713,3 +713,67 @@ test.describe('on a touch screen', () => {
         expect(await page.evaluate(() => document.documentElement.classList.contains('lp-snap'))).toBe(false);
     });
 });
+
+// Data runs down the wires, nowhere else. Read off what is actually drawn: every
+// signal and every piece of its tail has to lie on a wire in the same frame,
+// while a figure assembles, turns and breaks up again.
+test('signals and their tails stay on the wires', async ({ page }) => {
+    test.setTimeout(60000);
+    await drawInPage(page);
+    await page.addInitScript(() => {
+        const P = CanvasRenderingContext2D.prototype;
+        const own = {};
+        for (const k of ['clearRect', 'beginPath', 'moveTo', 'lineTo', 'arc', 'stroke', 'fill']) own[k] = P[k];
+        // The engine's colours: a wire's, and an ai or bio signal's.
+        const WIRE = /^rgba\((37, 99, 235|168, 85, 247|200, 190, 255),/, SIGNAL = /^rgba\((96, 205, 255|232, 160, 255),/;
+        const alpha = (s) => +/([\d.]+)\)$/.exec(s)[1];
+        let wires = [], marks = [], path = [], arcs = [], pen = null, frame = 0;
+        const seen = window.__signals = { on: 0, off: 0 };
+        P.clearRect = function (...a) {
+            for (const [x, y] of marks) {
+                let best = 1e9;
+                for (const [ax, ay, bx, by] of wires) {
+                    const dx = bx - ax, dy = by - ay;
+                    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+                    best = Math.min(best, Math.hypot(ax + dx * t - x, ay + dy * t - y));
+                }
+                seen[best < 2 ? 'on' : 'off']++;
+            }
+            wires = []; marks = []; frame++;
+            return own.clearRect.apply(this, a);
+        };
+        P.beginPath = function () { path = []; arcs = []; return own.beginPath.call(this); };
+        P.moveTo = function (x, y) { pen = [x, y]; return own.moveTo.call(this, x, y); };
+        P.lineTo = function (x, y) { path.push([...pen, x, y]); pen = [x, y]; return own.lineTo.call(this, x, y); };
+        P.arc = function (x, y, ...a) { arcs.push([x, y]); return own.arc.call(this, x, y, ...a); };
+        const inView = ([x, y]) => x > 0 && y > 0 && x < innerWidth && y < innerHeight;
+        P.stroke = function () {
+            const s = this.strokeStyle;
+            if (frame % 4 === 0 && path.length && typeof s === 'string') {
+                const lit = /^rgba/.test(s) ? alpha(s) : 1;
+                if (WIRE.test(s) && lit >= 0.1) wires.push(...path);
+                else if (SIGNAL.test(s) && lit >= 0.05) {
+                    marks.push(...path.map(([a, b, c, d]) => [(a + c) / 2, (b + d) / 2]).filter(inView));
+                }
+            }
+            return own.stroke.call(this);
+        };
+        P.fill = function () {
+            const s = this.fillStyle;
+            if (frame % 4 === 0 && typeof s === 'string' && SIGNAL.test(s) && alpha(s) >= 0.15) marks.push(...arcs.filter(inView));
+            return own.fill.call(this);
+        };
+    });
+    await page.goto('/');
+    await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.thread === 'main');
+    for (const stage of [1, 2, 3, 5]) {
+        await page.locator('.lp-stage').nth(stage).evaluate(el => {
+            const r = el.getBoundingClientRect();
+            scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' });
+        });
+        await page.waitForTimeout(3500);
+    }
+    const { on, off } = await page.evaluate(() => window.__signals);
+    expect(on).toBeGreaterThan(500);
+    expect(off / (on + off)).toBeLessThan(0.01);
+});

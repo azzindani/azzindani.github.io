@@ -825,8 +825,8 @@ The fixes, all in `neural-bg.js`:
   `linkEdges` — what `buildConnections` wires while the figure is held — and
   each carries its vertex path, so a signal is placed with `routePoint` along
   the actual mesh lines and lights them as it goes (`strokeRoute`), rather than
-  cutting straight across between its two cells. Trails of route signals are
-  recorded in screen space.
+  cutting straight across between its two cells. See "Data stays
+  on its wire" for the trail.
 - **The arm fires harder: `sigSpawn` 5, `sigMax` 1.4, cell `scale` 1.35.** It
   has ~90 routes against the face's ~250. `sigSpawn` 1.6 matched the old
   arm's signal count, and once the figure stopped floating it still read as
@@ -1477,6 +1477,27 @@ wiring, so more pairs vanish the moment a formation takes hold.
 moment a wire can disappear. Dropping is what rupture already does to every
 signal at once, and it costs nothing visually: signal counts came out the same
 or higher afterwards, because orphans were holding `MAX_SIGNALS` slots.
+
+**Data stays on its wire.** The owner: "the neurons data some of it not following
+the pipe or line of neurons connections". Read off the drawn frame, over the whole
+page: 0.8% of signals and 8.9% of trail pieces were on no visible wire, up to 17%
+and 35% while a figure assembled. Now 0.0% and 0.0%, at the same frame cost. An
+e2e test reads the drawing calls to hold it (the old build scores 7%).
+
+- **A trail is the stretch of wire behind the signal, as the wire is this frame**,
+  never a list of places it has been. Recorded, it hung in space beside a figure
+  that turned.
+- **A signal's way must be its wire's way** (`cullOrphanSignals`): two cells can be
+  joined straight across in the drift and along the mesh in a figure.
+- **No launch until every wire of a route has knit** (`wires.knit`), and a signal is
+  dropped if the wire under it comes apart. `sortJunctionWires` runs before anything
+  is drawn so that both can ask; `wires.key` 0 is a wire not drawn at all.
+- **A wire carrying a signal is always visible** (`WIRE_LIT_MIN`), and eases up and
+  down, or a long one flashes. A signal is no brighter than its cells' presence.
+- **A cell that wraps to the other edge lets its wires go** (`letGo`). They used to
+  stretch across the whole screen until the next rebuild.
+- **A number belongs to a cell** (`idx` and an offset), one at a time per cell.
+- **Ghosts never fire, from the pointer either.**
 
 A neuron whose `presence` has eased to ~0 is skipped by the draw loop but still
 receives signals, so anything spawned on arrival must check `presence` too, or
