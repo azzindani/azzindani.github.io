@@ -126,7 +126,7 @@ test('theme toggle switches data-theme', async ({ page }) => {
 
 test('tag page lists posts with that tag', async ({ page }) => {
     await page.goto('/#/tag/python');
-    await expect(page.getByRole('heading', { name: /Tag: python/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Python', exact: true })).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.feed-item').first()).toBeVisible();
 });
 
@@ -134,7 +134,7 @@ test('category page lists posts in that category', async ({ page }) => {
     // A category that real content actually uses — 'demo' existed only on
     // the placeholder post this suite used to depend on.
     await page.goto('/#/category/automation');
-    await expect(page.getByRole('heading', { name: /Category: automation/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Automation', exact: true })).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.feed-item').first()).toBeVisible();
 });
 
@@ -208,6 +208,38 @@ test('Projects feed only shows project-kind posts', async ({ page }) => {
     });
     expect(titles.length).toBeGreaterThan(0);
     expect(titles.map(t => kinds[t.trim()])).toEqual(titles.map(() => 'project'));
+});
+
+test('a kind filter narrows the feed and survives a reload', async ({ page }) => {
+    await page.goto('/#/projects');
+    await page.locator('.feed-tab[data-type="model"]').click();
+    await expect(page).toHaveURL(/#\/projects\?type=model$/);
+    await page.reload();
+    await page.locator('.feed-item').first().waitFor();
+    const kinds = await page.locator('.feed-item .feed-kind').allTextContents();
+    expect(new Set(kinds)).toEqual(new Set(['Model']));
+    // The tab the reader is already on has to reset the filter.
+    await page.locator('.nav-tabs .nav-tab[data-tab="projects"]').click();
+    await expect(page.locator('.feed-tab.active')).toHaveAttribute('data-type', 'all');
+});
+
+test('a search still pending does not follow the reader to the next page', async ({ page }) => {
+    await page.goto('/#/projects?type=code');
+    await page.locator('.feed-item').first().waitFor();
+    await page.fill('#global-search', 'legal');
+    await page.evaluate(() => { location.hash = '#/collections'; });
+    await page.locator('.collection-card').first().waitFor();
+    await page.waitForTimeout(500);                    // past the 300ms debounce
+    expect(new URL(page.url()).hash).toBe('#/collections');
+});
+
+test('a missing post says so, and a failed load does not call it missing', async ({ page }) => {
+    await page.goto('/#/post/no-such-post');
+    await expect(page.getByRole('heading', { name: 'Post not found' })).toBeVisible();
+    await expect(page).toHaveTitle(/Post not found/);
+    await page.route('**/content/posts.json*', r => r.abort());
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /couldn't load/ })).toBeVisible();
 });
 
 test('Blog feed only shows blog-kind posts', async ({ page }) => {

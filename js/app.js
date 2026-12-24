@@ -90,28 +90,53 @@ function scrollToAnchor(id) {
 }
 
 // Friendly 404 page — full post-card aesthetic so it doesn't look like an error.
-function renderNotFound(badPath) {
-    Head.set({ title: 'Page not found', description: 'That page doesn\'t exist on this site.' });
-    const safe = (badPath || '').replace(/[<>"&]/g, c => ({'<':'&lt;','>':'&gt;','"':'&quot;','&':'&amp;'})[c]);
+// `what` names the missing thing for a route that exists but whose slug does not
+// (a post, a deck, a collection), which used to get a bare box or one line of text.
+function renderNotFound(badPath, what) {
+    if (what && ContentService.failed) return renderOffline();
+    Head.set({ title: what ? `${what} not found` : 'Page not found', description: 'That page doesn\'t exist on this site.' });
+    const safe = Utils.escapeHtml(badPath || '');
     document.getElementById('app').innerHTML = `
-    <div class="not-found-layout">
-        <section class="not-found-card">
-            <div class="not-found-status">404</div>
-            <h1 class="not-found-title">This page wandered off</h1>
-            <p class="not-found-sub">${safe ? `<code>#${safe}</code> doesn't match any route on this site.` : 'The page you were looking for doesn\'t exist or has been moved.'}</p>
-            <div class="not-found-actions">
-                <a href="#/" class="btn btn-primary">Go to projects</a>
-                <a href="#/blog" class="btn btn-secondary">Browse blog</a>
-                <a href="#/docs" class="btn btn-secondary">Read the docs</a>
-            </div>
-            <p class="not-found-hint">Or try searching with <kbd>⌘ K</kbd> / <kbd>Ctrl K</kbd> from anywhere.</p>
-        </section>
+    <div class="page not-found">
+        ${pageHead({
+            kicker: '404',
+            title: what ? `${what} not found` : 'This page wandered off',
+            sub: safe ? `<code>${what ? '' : '#'}${safe}</code> ${what ? 'isn\'t here. It may have been renamed or taken down.' : 'doesn\'t match any page on this site.'}` : 'It doesn\'t exist or has been moved.',
+        })}
+        <div class="not-found-actions">
+            <a href="#/projects" class="btn btn-primary">Browse projects</a>
+            <a href="#/blog" class="btn btn-secondary">Read the blog</a>
+            <a href="#/" class="btn btn-secondary">Home</a>
+        </div>
+        <p class="not-found-hint">Or search from anywhere with <kbd>⌘ K</kbd> / <kbd>Ctrl K</kbd>.</p>
     </div>`;
+}
+
+// The list of posts never arrived, so nothing can be said to be missing from it.
+function renderOffline() {
+    Head.set({ title: 'Couldn\'t load' });
+    document.getElementById('app').innerHTML = `
+    <div class="page not-found">
+        ${pageHead({ title: 'This page couldn\'t load', sub: 'The list of posts didn\'t arrive. Check the connection and try again.' })}
+        <div class="not-found-actions"><button type="button" class="btn btn-primary" onclick="location.reload()">Try again</button></div>
+    </div>`;
+}
+
+// The opening of every page but the landing one: where back goes, what kind of
+// page this is, its name, one line. `sub` is HTML; the rest is escaped here.
+function pageHead({ back, kicker, title, sub }) {
+    return `<header class="page-head">
+        ${back ? `<a href="${back.href}" class="post-back">${ICON.chevronLeft} ${Utils.escapeHtml(back.label)}</a>` : ''}
+        ${kicker ? `<p class="page-kicker">${Utils.escapeHtml(kicker)}</p>` : ''}
+        <h1>${Utils.escapeHtml(title)}</h1>
+        ${sub ? `<p class="page-sub">${sub}</p>` : ''}
+    </header>`;
 }
 
 // Inline SVG glyphs replacing unicode arrows so the typography stays
 // consistent with the rest of the site's stroked-icon style.
 const ICON = {
+    external: '<svg class="icon" width="0.95em" height="0.95em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>',
     chevronLeft:  '<svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>',
     chevronRight: '<svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
     arrowDown:    '<svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>',
@@ -490,8 +515,9 @@ const ContentService = {
             const data = await r.json();
             data.posts.sort((a, b) => new Date(b.date) - new Date(a.date));
             this._cache = data.posts;
+            this.failed = false;
             return includeDrafts ? this._cache : this._cache.filter(p => !p.draft);
-        } catch (e) { console.error('getPosts:', e); return []; }
+        } catch (e) { console.error('getPosts:', e); this.failed = true; return []; }
     },
 
     async getPost(slug) {
@@ -909,31 +935,39 @@ function repoHost(url) {
     return u.includes('huggingface') ? 'Hugging Face' : u.includes('gitlab') ? 'GitLab' : 'GitHub';
 }
 
-// One author wrote every post, so the avatar-and-name row each card used to
-// open with said the same thing 91 times. The meta line is what differs: the
-// kind, the date, and for a repo the host it lives on. No reading time — it
-// was computed from the one-line DESCRIPTION, so every card read "1 min read".
-function renderFeedItem(post) {
-    const link = post.type === 'pdf' ? `#/pdf/${post.slug}` : `#/post/${post.slug}`;
-    const tags = (post.tags || []).slice(0, 4).map(t =>
+// What an entry IS, in one word. Every project used to wear the same "REPO"
+// badge, which on a list of datasets, models and code said nothing.
+const FORMATS = {
+    code:    { one: 'Code',     many: 'Code',     noun: ['repository', 'repositories'] },
+    dataset: { one: 'Dataset',  many: 'Datasets', noun: ['dataset', 'datasets'] },
+    model:   { one: 'Model',    many: 'Models',   noun: ['model', 'models'] },
+    article: { one: 'Article',  many: 'Articles', noun: ['article', 'articles'] },
+    pdf:     { one: 'Slides',   many: 'Slides',   noun: ['deck', 'decks'] },
+    doc:     { one: 'Doc',      many: 'Docs',     noun: ['doc', 'docs'] },
+};
+function postFormat(p) {
+    return p.type === 'repo' ? artifactKind(p) : FORMATS[p.type] ? p.type : 'article';
+}
+// "21 datasets" when they are all one thing, "7 entries" when they are not.
+function countOf(posts) {
+    const kinds = new Set(posts.map(postFormat));
+    const [one, many] = kinds.size === 1 ? FORMATS[[...kinds][0]].noun : ['entry', 'entries'];
+    return `${posts.length} ${posts.length === 1 ? one : many}`;
+}
+function kindLabel(p) {
+    const k = postFormat(p);
+    return `<span class="feed-kind feed-kind-${k}">${k === 'pdf' && isImageMedia(p.pdf) ? 'Image' : FORMATS[k].one}</span>`;
+}
+function tagLinks(tags) {
+    return tags.map(t =>
         `<a class="tag" href="#/tag/${encodeURIComponent(t)}">${Utils.escapeHtml(t.replace(/-/g, ' '))}</a>`).join('');
+}
 
-    // Type badge
-    let typeBadge = '';
-    if (post.type === 'pdf') {
-        typeBadge = isImageMedia(post.pdf)
-            ? '<span class="feed-type-badge feed-type-pdf">IMAGE</span>'
-            : '<span class="feed-type-badge feed-type-pdf">PDF</span>';
-    }
-    else if (post.type === 'repo') typeBadge = '<span class="feed-type-badge feed-type-repo">Repo</span>';
-
-    // Repo link
-    let repoLink = '';
-    if (post.type === 'repo' && post.repo) {
-        repoLink = `<a href="${Utils.escapeHtml(post.repo)}" class="feed-repo-link" target="_blank" rel="noopener noreferrer">View on ${repoHost(post.repo)} &#8599;</a>`;
-    }
-
-    // Media zone: inline PDF, media embed, or cover image
+// A ruled row, not a card: what it is and when on the left, what it does on the
+// right. No author (one person wrote everything), no reading time (it was
+// computed from the one-line description), and no "Read more": the title is the
+// link, and the host is the way out to the thing itself.
+function renderFeedItem(post) {
     let mediaZone = '';
     if (post.type === 'pdf' && post.pdf) {
         mediaZone = `<div class="inline-pdf" data-pdf="${Utils.escapeHtml(post.pdf)}" data-slug="${post.slug}">
@@ -943,24 +977,23 @@ function renderFeedItem(post) {
     } else if (post.image) {
         mediaZone = `<div class="feed-image"><img src="${Utils.escapeHtml(post.image)}" alt="${Utils.escapeHtml(post.title)}" loading="lazy" onerror="this.parentElement.remove()"></div>`;
     }
+    const tags = tagLinks((post.tags || []).slice(0, 4));
 
     return `
     <article class="feed-item" id="feed-${post.slug}">
         <div class="feed-item-meta">
-            ${typeBadge}<time datetime="${Utils.escapeHtml(post.date || '')}">${Utils.formatDate(post.date)}</time>${
-                post.type === 'repo' && post.repo ? `<span>${repoHost(post.repo)}</span>` : ''}
+            ${kindLabel(post)}
+            <time datetime="${Utils.escapeHtml(post.date || '')}">${Utils.formatDate(post.date)}</time>
+            ${post.type === 'repo' && post.repo
+                ? `<a href="${Utils.escapeHtml(post.repo)}" class="feed-repo-link" target="_blank" rel="noopener noreferrer">${repoHost(post.repo)} ${ICON.external}</a>` : ''}
         </div>
-        <a href="${link}" class="feed-item-body">
-            <h3 class="feed-item-title">${Utils.escapeHtml(post.title)}</h3>
-            <p class="feed-item-excerpt">${Utils.escapeHtml(post.description || '')}</p>
-        </a>
-        ${mediaZone}
-        <div class="feed-item-footer">
-            <div class="feed-item-tags">${tags}</div>
-            <div class="feed-item-actions">
-                ${repoLink}
-                <a href="${link}" class="feed-read-more">Read more ${ICON.chevronRight}</a>
-            </div>
+        <div class="feed-item-main">
+            <a href="${postHref(post)}" class="feed-item-body">
+                <h3 class="feed-item-title">${Utils.escapeHtml(post.title)}</h3>
+                <p class="feed-item-excerpt">${Utils.escapeHtml(post.description || '')}</p>
+            </a>
+            ${mediaZone}
+            ${tags ? `<div class="feed-item-tags">${tags}</div>` : ''}
         </div>
     </article>`;
 }
@@ -984,6 +1017,7 @@ async function renderFeedPage(opts = {}) {
 
     const app = document.getElementById('app');
     const allPosts = await ContentService.getPosts();
+    if (ContentService.failed) return renderOffline();
     // Apply kind filter at the top so featured / counts / categories all reflect the page.
     // Docs are excluded from every feed, not just the unfiltered one. postKind
     // has no case for them — a doc carries no `kind` and is not a repo, so it
@@ -1005,18 +1039,21 @@ async function renderFeedPage(opts = {}) {
     // Featured strip at the top — only shows when not searching/filtering.
     const featured = scopedPosts.filter(p => p.featured).slice(0, 3);
     const featuredHtml = featured.length ? `
-        <section class="featured-row" id="featured-row">
-            <div class="featured-row-header"><h3>Featured</h3></div>
-            <div class="featured-grid">
-                ${featured.map(p => {
-                    const link = p.type === 'pdf' ? `#/pdf/${p.slug}` : `#/post/${p.slug}`;
-                    return `<a class="featured-card" href="${link}">
-                        <h4>${Utils.escapeHtml(p.title)}</h4>
-                        <p>${Utils.escapeHtml(p.description || '')}</p>
-                    </a>`;
-                }).join('')}
-            </div>
+        <section class="featured-row" id="featured-row" aria-label="Featured">
+            ${featured.map(p => `<a class="featured-card" href="${postHref(p)}">
+                <span class="featured-label">Featured</span>
+                <h3>${Utils.escapeHtml(p.title)}</h3>
+                <p>${Utils.escapeHtml(p.description || '')}</p>
+            </a>`).join('')}
         </section>` : '';
+
+    // Only the formats this feed holds, each with its count. The bar was the
+    // same four buttons everywhere, so Blog offered a "Repos" that never matched.
+    const formatCounts = {};
+    scopedPosts.forEach(p => { const f = postFormat(p); formatCounts[f] = (formatCounts[f] || 0) + 1; });
+    const formats = Object.keys(FORMATS).filter(f => formatCounts[f]);
+    const tab = (key, label, n) =>
+        `<button type="button" class="feed-tab" data-type="${key}">${label} <span class="feed-tab-count">${n}</span></button>`;
 
     const heading = kindFilter === 'project' ? 'Projects'
         : kindFilter === 'blog' ? 'Blog'
@@ -1025,24 +1062,21 @@ async function renderFeedPage(opts = {}) {
     app.innerHTML = `
     <div class="feed-layout">
         <div class="feed-page">
-            <header class="feed-page-header">
-                <h1>${heading}</h1>
-                <p class="feed-page-sub">${kindFilter === 'project' ? 'Datasets, models and tools, each one published where it can be checked.'
+            ${pageHead({
+                title: heading,
+                sub: kindFilter === 'project' ? 'Datasets, models and tools, each one published where it can be checked.'
                     : kindFilter === 'blog' ? 'Write-ups on automation, data and the work behind them.'
-                    : 'Recent posts and projects.'}</p>
-            </header>
+                    : 'Recent posts and projects.',
+            })}
             ${featuredHtml}
-            <div class="feed-mobile-tags" id="feed-mobile-tags"></div>
             <div class="feed-filter-bar" id="feed-filter-bar">
-                <div class="feed-tabs" id="feed-tabs">
-                    <button class="feed-tab active" data-type="all">All</button>
-                    <button class="feed-tab" data-type="article">Articles</button>
-                    <button class="feed-tab" data-type="pdf">PDFs</button>
-                    <button class="feed-tab" data-type="repo">Repos</button>
-                </div>
-                <select class="filter-select filter-select-sm" id="feed-category">
-                    <option value="all">All Topics</option>
-                    ${categories.map(c => `<option value="${c}">${c.charAt(0).toUpperCase() + c.slice(1)}</option>`).join('')}
+                ${formats.length > 1 ? `<div class="feed-tabs" id="feed-tabs" role="group" aria-label="Filter by kind">
+                    ${tab('all', 'All', scopedPosts.length)}
+                    ${formats.map(f => tab(f, FORMATS[f].many, formatCounts[f])).join('')}
+                </div>` : `<span class="feed-total">${countOf(scopedPosts)}</span>`}
+                <select class="filter-select filter-select-sm" id="feed-category" aria-label="Filter by topic">
+                    <option value="all">All topics</option>
+                    ${categories.map(c => `<option value="${c}">${Utils.titleCase(c)}</option>`).join('')}
                 </select>
             </div>
             <div class="feed-list" id="feed-list"></div>
@@ -1060,14 +1094,30 @@ async function renderFeedPage(opts = {}) {
     }
 
     let filtered = [...scopedPosts];
-    let currentType = 'all';
+    const wanted = Router.query.get('type');
+    let currentType = formats.includes(wanted) ? wanted : 'all';
+    // A row is a few lines now; a blog row still carries a whole deck.
+    const perPage = kindFilter === 'project' ? 15 : CONFIG.postsPerPage;
     let currentCat = 'all';
     let currentPage = Math.max(1, parseInt(Router.query.get('p') || '1', 10) || 1);
 
+    // The search box is debounced, so its last keystroke can land after the reader
+    // has left. Unchecked, it wrote this feed's filter into the next page's URL.
+    let left = false;
+    Cleanup.add(() => { left = true; });
+
     function applyFilters({ resetPage = true } = {}) {
+        if (left) return;
         const search = document.getElementById('global-search')?.value || '';
-        filtered = ContentService.filterPosts(scopedPosts, { search, category: currentCat, type: currentType });
+        filtered = ContentService.filterPosts(scopedPosts, { search, category: currentCat })
+            .filter(p => currentType === 'all' || postFormat(p) === currentType);
         if (resetPage) currentPage = 1;
+        document.querySelectorAll('.feed-tab').forEach(t => {
+            const on = t.dataset.type === currentType;
+            t.classList.toggle('active', on);
+            t.setAttribute('aria-pressed', on);
+        });
+        if (resetPage) syncUrl();
         renderPage();
         toggleFeatured();
     }
@@ -1075,13 +1125,13 @@ async function renderFeedPage(opts = {}) {
     function renderPage() {
         const list = document.getElementById('feed-list');
         if (!list) return;
-        const totalPages = Math.max(1, Math.ceil(filtered.length / CONFIG.postsPerPage));
+        const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
         if (currentPage > totalPages) currentPage = totalPages;
-        const startIdx = (currentPage - 1) * CONFIG.postsPerPage;
-        const slice = filtered.slice(startIdx, startIdx + CONFIG.postsPerPage);
+        const startIdx = (currentPage - 1) * perPage;
+        const slice = filtered.slice(startIdx, startIdx + perPage);
 
         if (slice.length === 0) {
-            list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">&#128269;</div><h3>No posts found</h3><p>Try different filters or search terms.</p></div>`;
+            list.innerHTML = `<div class="empty-state"><h3>Nothing matches</h3><p>Try another kind, topic or search term.</p></div>`;
         } else {
             list.innerHTML = slice.map(renderFeedItem).join('');
             initInlinePdfs();
@@ -1120,13 +1170,22 @@ async function renderFeedPage(opts = {}) {
         });
     }
 
+    // The kind and the page live in the URL, so a filtered list can be shared.
+    // replaceState fires no hashchange (this page renders in place), so the router
+    // is told as well: it compares against the last query it saw, and without this
+    // the Projects tab did nothing from page 2 of Projects.
+    function syncUrl() {
+        const q = new URLSearchParams();
+        if (currentType !== 'all') q.set('type', currentType);
+        if (currentPage > 1) q.set('p', currentPage);
+        const base = window.location.hash.split('?')[0] || '#/';
+        Router._lastQuery = q.toString();
+        history.replaceState(null, '', q.toString() ? `${base}?${q}` : base);
+    }
+
     function goToPage(n) {
         currentPage = n;
-        // Update URL so the page is shareable / back-button works.
-        const base = window.location.hash.split('?')[0] || '#/';
-        const newHash = n > 1 ? `${base}?p=${n}` : base;
-        // Update without triggering hashchange resolve (we render in place).
-        history.replaceState(null, '', newHash);
+        syncUrl();
         renderPage();
         toggleFeatured();
         // Scroll to feed top so the new page is in view
@@ -1136,8 +1195,6 @@ async function renderFeedPage(opts = {}) {
     // Tab click handlers
     document.querySelectorAll('.feed-tab').forEach(tab => {
         tab.addEventListener('click', () => {
-            document.querySelectorAll('.feed-tab').forEach(t => t.classList.remove('active'));
-            tab.classList.add('active');
             currentType = tab.dataset.type;
             applyFilters();
         });
@@ -2571,60 +2628,35 @@ function renderSidebar(posts) {
         .slice(0, 8)
         .map(e => e[0]);
 
-    // Recent posts (up to 5)
-    const recent = posts.slice(0, 5);
-
-    const collectionCount = new Set(posts.filter(p => p.collection).map(p => p.collection)).size;
-    const docCount = posts.filter(p => p.type === 'doc').length;
+    // Collections, not recent posts: the feed beside this is already sorted by
+    // date, so "Recent" repeated its first five rows.
+    const collections = {};
+    posts.forEach(p => { if (p.collection) (collections[p.collection] ||= []).push(p); });
+    const topCollections = Object.entries(collections).sort((a, b) => b[1].length - a[1].length).slice(0, 6);
 
     sidebar.innerHTML = `
-        <div class="sidebar-card sidebar-card-profile">
-            <div class="sidebar-profile-avatar">${CONFIG.authorInitial}</div>
-            <div class="sidebar-profile-name">${Utils.escapeHtml(CONFIG.author)}</div>
+        <section class="sidebar-card sidebar-card-profile">
+            <div class="sidebar-profile-name"><svg class="logo-icon" aria-hidden="true" focusable="false"><use href="#brand-mark"/></svg> ${Utils.escapeHtml(CONFIG.author)}</div>
             <p class="sidebar-profile-bio">${Utils.escapeHtml(CONFIG.siteDescription)}</p>
             <div class="sidebar-social">
+                <a href="${CONFIG.social.github}" target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a href="${CONFIG.social.huggingface}" target="_blank" rel="noopener noreferrer">Hugging Face</a>
                 <a href="${CONFIG.social.linkedin}" target="_blank" rel="noopener noreferrer">LinkedIn</a>
                 <a href="mailto:${CONFIG.social.email}">Email</a>
-                <a href="${CONFIG.social.huggingface}" target="_blank" rel="noopener noreferrer">Hugging Face</a>
-                <a href="${CONFIG.social.github}" target="_blank" rel="noopener noreferrer">GitHub</a>
             </div>
-        </div>
-        ${(collectionCount || docCount) ? `
-        <div class="sidebar-card">
-            <h4>Browse</h4>
-            ${collectionCount ? `<div class="sidebar-recent-item">
-                <a href="#/collections" class="sidebar-recent-title">Collections</a>
-                <span class="sidebar-recent-date">${collectionCount} series</span>
-            </div>` : ''}
-            ${docCount ? `<div class="sidebar-recent-item">
-                <a href="#/docs" class="sidebar-recent-title">Documentation</a>
-                <span class="sidebar-recent-date">${docCount} doc${docCount === 1 ? '' : 's'}</span>
-            </div>` : ''}
-        </div>` : ''}
+        </section>
+        ${topCollections.length ? `
+        <section class="sidebar-card">
+            <h2>Collections</h2>
+            ${topCollections.map(([name, list]) => `<a class="sidebar-row" href="#/collection/${encodeURIComponent(name)}">
+                <span>${Utils.escapeHtml(Utils.titleCase(name))}</span><span class="sidebar-count">${list.length}</span></a>`).join('')}
+            <a class="sidebar-row sidebar-all" href="#/collections">All collections</a>
+        </section>` : ''}
         ${topTags.length ? `
-        <div class="sidebar-card">
-            <h4>Popular Tags</h4>
-            <div class="sidebar-tags">
-                ${topTags.map(t => `<a class="sidebar-tag" href="#/tag/${encodeURIComponent(t)}">${Utils.escapeHtml(t.replace(/-/g, ' '))}</a>`).join('')}
-            </div>
-        </div>` : ''}
-        <div class="sidebar-card">
-            <h4>Recent Posts</h4>
-            ${recent.map(p => {
-                const link = p.type === 'pdf' ? `#/pdf/${p.slug}` : `#/post/${p.slug}`;
-                return `<div class="sidebar-recent-item">
-                    <a href="${link}" class="sidebar-recent-title">${Utils.escapeHtml(p.title)}</a>
-                    <span class="sidebar-recent-date">${Utils.formatDate(p.date)}</span>
-                </div>`;
-            }).join('')}
-        </div>`;
-
-    const mobileTagsEl = document.getElementById('feed-mobile-tags');
-    if (mobileTagsEl && topTags.length) {
-        mobileTagsEl.innerHTML = topTags.map(t =>
-            `<a class="sidebar-tag" href="#/tag/${encodeURIComponent(t)}">${Utils.escapeHtml(t.replace(/-/g, ' '))}</a>`
-        ).join('');
-    }
+        <section class="sidebar-card">
+            <h2>Tags</h2>
+            <div class="sidebar-tags">${tagLinks(topTags)}</div>
+        </section>` : ''}`;
 }
 
 // ── Image lightbox ──
@@ -2930,10 +2962,15 @@ async function renderPostPage({ slug }) {
     const app = document.getElementById('app');
     app.innerHTML = '<div class="post-view"><div class="loading-state"><div class="spinner"></div></div></div>';
 
+    // A README can take seconds. If the reader has moved on by then, this page must
+    // not draw itself over the one they are on.
+    let left = false;
+    Cleanup.add(() => { left = true; });
+
     const post = await ContentService.getPost(slug);
+    if (left) return;
     if (!post) {
-        app.innerHTML = `<div class="post-view"><a href="#/" class="post-back">${ICON.chevronLeft} Home</a>
-            <div class="empty-state"><div class="empty-state-icon">&#128533;</div><h3>Post not found</h3></div></div>`;
+        renderNotFound(slug, 'Post');
         return;
     }
 
@@ -2943,6 +2980,8 @@ async function renderPostPage({ slug }) {
     // Configure marked with YouTube auto-embed, heading anchors, mermaid, tables
     const tocItems = [];
     await configureMarked({ hljs, tocItems, slug });
+
+    if (left) return;
 
     // SEO / sharing tags for this post
     Head.set({
@@ -2995,11 +3034,9 @@ async function renderPostPage({ slug }) {
     // Media embed in post
     const mediaHtml = (post.media && post.media.url) ? renderMediaEmbed(post.media) : '';
 
-    // Repo badge
-    let repoBadge = '';
-    if (post.type === 'repo' && post.repo) {
-        repoBadge = `<a href="${Utils.escapeHtml(post.repo)}" class="feed-repo-link" target="_blank" rel="noopener noreferrer">View on ${repoHost(post.repo)} &#8599;</a>`;
-    }
+    // A repo page is a README; the thing itself is one click away, so that click is
+    // a button, and its one-line description stands in when the README cannot load.
+    const isRepo = post.type === 'repo' && post.repo;
 
     // Table of Contents
     let tocHtml = '';
@@ -3011,29 +3048,34 @@ async function renderPostPage({ slug }) {
             ).join('')}</nav></aside>`;
     }
 
-    // Related posts
     const allPosts = await ContentService.getPosts();
-    const related = allPosts
-        .filter(p => p.slug !== slug &&
-            ((p.category && p.category === post.category) ||
-             (p.tags || []).some(t => (post.tags || []).includes(t))))
-        .slice(0, 3);
+    if (left) return;
 
     // Prev / next navigation
-    const linearList = allPosts.filter(p => p.type !== 'doc');
+    // Within the feed this post belongs to: a blog post's neighbour is a blog post.
+    const linearList = allPosts.filter(p => p.type !== 'doc' && postKind(p) === postKind(post));
     const myIdx = linearList.findIndex(p => p.slug === slug);
     const prev = myIdx > 0 ? linearList[myIdx - 1] : null;
     const next = myIdx >= 0 && myIdx < linearList.length - 1 ? linearList[myIdx + 1] : null;
-    function navHref(p) {
-        return (p.type === 'pdf' ? '#/pdf/' : '#/post/') + p.slug;
-    }
+    // The same collection first, then the same subject, then shared tags. The first
+    // three that matched ANY of them were simply the three newest. Not the two
+    // neighbours, which are linked just above.
+    const mine = new Set(post.tags || []);
+    const closeness = p => (p.collection && p.collection === post.collection ? 6 : 0)
+        + (p.category && p.category === post.category ? 3 : 0)
+        + (p.tags || []).filter(t => mine.has(t)).length;
+    const related = allPosts
+        .filter(p => p !== prev && p !== next && p.slug !== slug && p.type !== 'doc')
+        .map(p => [closeness(p), p]).filter(([n]) => n > 1)
+        .sort((a, b) => b[0] - a[0]).slice(0, 3).map(([, p]) => p);
+
     const prevNextHtml = (prev || next) ? `
         <nav class="post-prev-next" aria-label="Previous and next post">
-            ${prev ? `<a class="post-prev" href="${navHref(prev)}">
+            ${prev ? `<a class="post-prev" href="${postHref(prev)}">
                 <span class="post-prev-next-label">${ICON.chevronLeft} Newer</span>
                 <span class="post-prev-next-title">${Utils.escapeHtml(prev.title)}</span>
             </a>` : '<div></div>'}
-            ${next ? `<a class="post-next" href="${navHref(next)}">
+            ${next ? `<a class="post-next" href="${postHref(next)}">
                 <span class="post-prev-next-label">Older ${ICON.chevronRight}</span>
                 <span class="post-prev-next-title">${Utils.escapeHtml(next.title)}</span>
             </a>` : '<div></div>'}
@@ -3053,19 +3095,17 @@ async function renderPostPage({ slug }) {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
                 Copy link
             </button>
-            <a class="post-action-btn" href="${shareLinks.linkedin}" target="_blank" rel="noopener noreferrer" title="Share on LinkedIn">LinkedIn</a>
-            <a class="post-action-btn" href="${CONFIG.social.github}" target="_blank" rel="noopener noreferrer" title="GitHub profile">GitHub</a>
-            <a class="post-action-btn" href="${CONFIG.social.huggingface}" target="_blank" rel="noopener noreferrer" title="Hugging Face profile">Hugging Face</a>
+            <a class="post-action-btn" href="${shareLinks.linkedin}" target="_blank" rel="noopener noreferrer" title="Share on LinkedIn">Share on LinkedIn</a>
             ${editPath ? `<a class="post-action-btn" href="${editPath}" target="_blank" rel="noopener noreferrer" title="Edit this page on GitHub">Edit on GitHub</a>` : ''}
         </div>`;
 
     const relatedHtml = related.length > 0 ? `
         <div class="related-posts">
-            <h3>Related Posts</h3>
+            <h2>Related</h2>
             <div class="related-grid">
-                ${related.map(r => `<a href="#/${r.type === 'pdf' ? 'pdf' : 'post'}/${r.slug}" class="related-card">
-                    <h4>${Utils.escapeHtml(r.title)}</h4>
-                    <span class="related-date">${Utils.formatDate(r.date)}</span>
+                ${related.map(r => `<a href="${postHref(r)}" class="related-card">
+                    <span class="related-date">${kindLabel(r)} ${Utils.formatDate(r.date)}</span>
+                    <h3>${Utils.escapeHtml(r.title)}</h3>
                 </a>`).join('')}
             </div>
         </div>` : '';
@@ -3077,12 +3117,13 @@ async function renderPostPage({ slug }) {
                     <a href="${feedOf(post).href}" class="post-back">${ICON.chevronLeft} ${feedOf(post).label}</a>
                     <h1 class="post-title">${Utils.escapeHtml(post.title)}</h1>
                     <div class="post-meta-bar">
-                        <span>${Utils.formatDate(post.date)}</span>
-                        <span class="post-meta-divider"></span>
+                        ${kindLabel(post)}
+                        <time datetime="${Utils.escapeHtml(post.date || '')}">${Utils.formatDate(post.date)}</time>
                         <span>${readTime}</span>
-                        ${post.category ? `<span class="post-meta-divider"></span><a href="#/category/${encodeURIComponent(post.category)}">${Utils.escapeHtml(post.category)}</a>` : ''}
-                        ${repoBadge ? `<span class="post-meta-item"><span class="post-meta-divider"></span>${repoBadge}</span>` : ''}
+                        ${post.category ? `<a href="#/category/${encodeURIComponent(post.category)}">${Utils.escapeHtml(Utils.titleCase(post.category))}</a>` : ''}
                     </div>
+                    ${isRepo ? `<p class="post-lead">${Utils.escapeHtml(post.description || '')}</p>
+                    <a href="${Utils.escapeHtml(post.repo)}" class="btn btn-primary btn-sm post-source" target="_blank" rel="noopener noreferrer">Open on ${repoHost(post.repo)} ${ICON.external}</a>` : ''}
                 </div>
                 ${coverHtml}
                 ${mediaHtml}
@@ -3094,7 +3135,7 @@ async function renderPostPage({ slug }) {
             </article>
             ${tocHtml}
         </div>
-        ${tocItems.length > 2 ? '<button class="toc-mobile-toggle" type="button" id="toc-mobile-toggle" aria-label="Show table of contents">&#9776; Contents</button>' : ''}
+        ${tocItems.length > 2 ? '<button class="toc-mobile-toggle" type="button" id="toc-mobile-toggle" aria-label="Show table of contents">Contents</button>' : ''}
     `;
     document.body.classList.toggle('has-toc', tocItems.length > 2);
 
@@ -3221,20 +3262,24 @@ async function renderPdfPage({ slug }) {
     if (post) Head.set({ title: post.title, description: post.description, type: 'article' });
 
     if (!post || !post.pdf) {
-        app.innerHTML = `<div class="pdf-viewer"><a href="#/" class="post-back">${ICON.chevronLeft} Home</a>
-            <div class="pdf-error"><h3>PDF not found</h3></div></div>`;
+        renderNotFound(slug, 'Deck');
         return;
     }
+
+    const header = `
+        <header class="pdf-viewer-header">
+            <a href="${feedOf(post).href}" class="post-back">${ICON.chevronLeft} ${feedOf(post).label}</a>
+            <div class="pdf-viewer-bar">
+                <h1 class="pdf-viewer-title">${Utils.escapeHtml(post.title)}</h1>
+                <a href="${Utils.escapeHtml(post.pdf)}" download class="btn btn-sm btn-secondary">${ICON.arrowDown} Download</a>
+            </div>
+        </header>`;
 
     // Single-image media: same header and download, no pager and no thumbnails.
     if (isImageMedia(post.pdf)) {
         app.innerHTML = `
         <div class="pdf-viewer">
-            <div class="pdf-viewer-header">
-                <a href="${feedOf(post).href}" class="post-back">${ICON.chevronLeft} ${feedOf(post).label}</a>
-                <h2 class="pdf-viewer-title">${Utils.escapeHtml(post.title)}</h2>
-                <a href="${post.pdf}" download class="btn btn-sm btn-secondary">${ICON.arrowDown} Download</a>
-            </div>
+            ${header}
             <div class="pdf-stage pdf-stage-image">
                 <img src="${Utils.escapeHtml(post.pdf)}" alt="${Utils.escapeHtml(post.title)}">
             </div>
@@ -3244,11 +3289,7 @@ async function renderPdfPage({ slug }) {
 
     app.innerHTML = `
     <div class="pdf-viewer">
-        <div class="pdf-viewer-header">
-            <a href="${feedOf(post).href}" class="post-back">${ICON.chevronLeft} ${feedOf(post).label}</a>
-            <h2 class="pdf-viewer-title">${Utils.escapeHtml(post.title)}</h2>
-            <a href="${post.pdf}" download class="btn btn-sm btn-secondary">${ICON.arrowDown} Download</a>
-        </div>
+        ${header}
         <div class="pdf-stage" id="pdf-stage">
             <div class="pdf-loading" id="pdf-loading"><div class="spinner"></div><p class="loading-text">Loading PDF...</p></div>
             <div class="pdf-canvas-wrap" id="pdf-canvas-wrap" style="display:none;">
@@ -3280,7 +3321,7 @@ async function renderPdfPage({ slug }) {
         const carousel = await mountCarousel(pdfDoc, stage, {
             peek: 56, gap: 20,
             // Header, pager and thumbnails stay on screen with the slide.
-            maxH: () => Math.max(360, window.innerHeight - 280),
+            maxH: () => Math.max(360, window.innerHeight - 345),
             onChange: (n) => {
                 document.getElementById('pdf-page-info').textContent = `Slide ${n} of ${totalPages}`;
                 thumbCanvases.forEach((tc, i) => tc.parentElement.classList.toggle('active', i === n - 1));
@@ -4046,93 +4087,65 @@ function renderUploadPage() {
    Phase 6b: Collections (post series)
    ============================================ */
 
+// A series is read from its first part; anything else is a set, newest first.
+// `order` decides which: the legal corpora and the models carry none, and used
+// to open numbered 1 to 21 from the oldest, as if they were chapters.
+const isSeries = list => list.some(p => p.order != null);
+function sortCollection(list) {
+    return isSeries(list)
+        ? list.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || new Date(a.date) - new Date(b.date))
+        : list.sort((a, b) => new Date(b.date) - new Date(a.date));
+}
+
 async function renderCollectionsIndex() {
-    Head.set({ title: 'Collections', description: 'Series of related posts.' });
+    const sub = 'Sets of related work, and series to read in order.';
+    Head.set({ title: 'Collections', description: sub });
     const app = document.getElementById('app');
     const posts = await ContentService.getPosts();
+    if (ContentService.failed) return renderOffline();
 
-    // Group posts by collection
     const groups = new Map();
     posts.forEach(p => {
-        if (!p.collection) return;
+        // The site's own guide is under Docs, not among the work.
+        if (!p.collection || p.type === 'doc') return;
         if (!groups.has(p.collection)) groups.set(p.collection, []);
         groups.get(p.collection).push(p);
     });
-
-    if (groups.size === 0) {
-        app.innerHTML = `<div class="collection-detail">
-            <a href="#/" class="post-back">${ICON.chevronLeft} Home</a>
-            <h1>Collections</h1>
-            <p class="collection-desc">No collections yet. Add a <code>collection</code> field to a post to start one.</p>
-        </div>`;
-        return;
-    }
-
-    // Sort each group by order then date.
-    const cards = [];
-    for (const [name, list] of groups) {
-        list.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || new Date(a.date) - new Date(b.date));
-        cards.push({ slug: name, name, count: list.length, posts: list.slice(0, 3) });
-    }
-    cards.sort((a, b) => b.count - a.count);
+    const rows = [...groups].sort((a, b) => b[1].length - a[1].length);
 
     app.innerHTML = `
-        <div class="collection-detail">
-            <a href="#/" class="post-back">${ICON.chevronLeft} Home</a>
-            <h1>Collections</h1>
-            <p class="collection-desc">Series of related posts grouped by topic.</p>
-            <div class="collections-grid">
-                ${cards.map(c => `
-                    <a class="collection-card" href="#/collection/${encodeURIComponent(c.slug)}">
-                        <h3>${Utils.escapeHtml(Utils.titleCase(c.name))}</h3>
-                        <span class="count">${c.count} post${c.count === 1 ? '' : 's'}</span>
-                        <div class="collection-card-list">
-                            ${c.posts.map(p => `<span>&#9656; ${Utils.escapeHtml(p.title)}</span>`).join('')}
-                        </div>
-                    </a>`).join('')}
+        <div class="page">
+            ${pageHead({ title: 'Collections', sub: rows.length ? sub : 'No collections yet. Add a <code>collection</code> field to a post to start one.' })}
+            <div class="row-list">
+                ${rows.map(([name, list]) => {
+                    sortCollection(list);
+                    return `<a class="collection-card row" href="#/collection/${encodeURIComponent(name)}">
+                        <span class="row-side">${countOf(list)}</span>
+                        <span class="row-main">
+                            <h2>${Utils.escapeHtml(Utils.titleCase(name))}</h2>
+                            <p>${list.slice(0, 3).map(p => Utils.escapeHtml(p.title)).join(' &middot; ')}${list.length > 3 ? ` <span class="row-more">and ${list.length - 3} more</span>` : ''}</p>
+                        </span>
+                    </a>`;
+                }).join('')}
             </div>
         </div>`;
 }
 
 async function renderCollectionDetail({ slug }) {
-    const app = document.getElementById('app');
     const posts = await ContentService.getPosts();
-    const list = posts.filter(p => p.collection === slug);
+    const list = sortCollection(posts.filter(p => p.collection === slug));
+    if (!list.length) return renderNotFound(slug, 'Collection');
     // Without this the title, description, canonical and JSON-LD from whatever
-    // route came before are still in <head> — arriving here from /docs left the
-    // tab reading "How This Site Works". Every route that renders into #app owes
-    // Head.set a call; this one and the three admin routes were missing it.
-    const name = Utils.titleCase(slug.replace(/-/g, ' '));
-    Head.set({ title: name, description: `A series of posts on ${name}.` });
-    if (list.length === 0) {
-        app.innerHTML = `<div class="collection-detail">
-            <a href="#/collections" class="post-back">${ICON.chevronLeft} Back to collections</a>
-            <h1>Not found</h1>
-            <p class="collection-desc">No posts in this collection.</p>
-        </div>`;
-        return;
-    }
-    list.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || new Date(a.date) - new Date(b.date));
-
-    app.innerHTML = `
-        <div class="collection-detail">
-            <a href="#/collections" class="post-back">${ICON.chevronLeft} All collections</a>
-            <!-- Title-cased like the cards on /collections. Raw, this rendered
-                 "id legal rag" while the card that linked here said "Id Legal
-                 Rag", so the page you arrived at looked unfinished. -->
-            <h1>${Utils.escapeHtml(name)}</h1>
-            <p class="collection-desc">${list.length} post${list.length === 1 ? '' : 's'} in this series.</p>
-            ${list.map((p, i) => {
-                const link = p.type === 'pdf' ? `#/pdf/${p.slug}` : `#/post/${p.slug}`;
-                return `<a class="collection-step" href="${link}">
-                    <div class="collection-step-num">${i + 1}</div>
-                    <div class="collection-step-info">
-                        <h4>${Utils.escapeHtml(p.title)}</h4>
-                        <p>${Utils.escapeHtml(p.description || '')}</p>
-                    </div>
-                </a>`;
-            }).join('')}
-        </div>`;
+    // route came before are still in <head>. Every route that renders into #app
+    // owes Head.set a call.
+    const name = Utils.titleCase(slug);
+    const series = isSeries(list);
+    const sub = series ? `${countOf(list)}, in reading order.` : `${countOf(list)}, newest first.`;
+    Head.set({ title: name, description: `${name}: ${sub}` });
+    renderListPage({
+        back: { href: '#/collections', label: 'Collections' },
+        kicker: series ? 'Series' : 'Collection', title: name, sub, posts: list, numbered: series,
+    });
 }
 
 /* ============================================
@@ -4140,42 +4153,43 @@ async function renderCollectionDetail({ slug }) {
    ============================================ */
 
 async function renderTagPage({ slug }) {
-    const decoded = decodeURIComponent(slug);
-    Head.set({ title: `Tag: ${decoded}`, description: `Posts tagged "${decoded}".` });
-    const app = document.getElementById('app');
-    const posts = await ContentService.getPosts();
-    const filtered = posts.filter(p => (p.tags || []).includes(decoded));
-    renderTaxonomyPage(app, `Tag: ${decoded}`, filtered, '#/');
+    const posts = (await ContentService.getPosts()).filter(p => (p.tags || []).includes(slug));
+    renderTaxonomyPage('Tag', slug, posts);
 }
 
 async function renderCategoryPage({ slug }) {
-    const decoded = decodeURIComponent(slug);
-    Head.set({ title: `Category: ${decoded}`, description: `Posts in "${decoded}".` });
-    const app = document.getElementById('app');
-    const posts = await ContentService.getPosts();
-    const filtered = posts.filter(p => p.category === decoded);
-    renderTaxonomyPage(app, `Category: ${decoded.replace(/-/g, ' ')}`, filtered, '#/');
+    const posts = (await ContentService.getPosts()).filter(p => p.category === slug);
+    renderTaxonomyPage('Topic', slug, posts);
 }
 
-function renderTaxonomyPage(app, heading, posts, backHref) {
-    if (!posts.length) {
-        app.innerHTML = `<div class="collection-detail">
-            <a href="${backHref}" class="post-back">${ICON.chevronLeft} Home</a>
-            <h1>${Utils.escapeHtml(heading)}</h1>
-            <p class="collection-desc">No posts found.</p>
-        </div>`;
-        return;
-    }
-    app.innerHTML = `
-        <div class="collection-detail">
-            <a href="${backHref}" class="post-back">${ICON.chevronLeft} Home</a>
-            <h1>${Utils.escapeHtml(heading)}</h1>
-            <p class="collection-desc">${posts.length} post${posts.length === 1 ? '' : 's'}.</p>
-            <div class="feed-list">
-                ${posts.map(p => renderFeedItem(p)).join('')}
+function renderTaxonomyPage(kind, slug, posts) {
+    if (!posts.length) return renderNotFound(slug, kind);
+    const name = Utils.titleCase(slug);
+    Head.set({ title: name, description: `${countOf(posts)} on ${name.toLowerCase()}, newest first.` });
+    // Back to the feed they all came from, or to Projects when it is a mix.
+    renderListPage({
+        back: posts.every(p => postKind(p) === 'blog') ? feedOf(posts[0]) : { href: '#/projects', label: 'Projects' },
+        kicker: kind, title: name, sub: `${countOf(posts)}, newest first.`, posts,
+    });
+}
+
+// Tag, topic and collection pages: every entry on one page as short rows. No
+// covers and no decks, which is what made 28 entries 6,600px tall and started
+// pdf.js for a list; the feed is where those belong.
+function renderListPage({ back, kicker, title, sub, posts, numbered }) {
+    document.getElementById('app').innerHTML = `
+        <div class="page">
+            ${pageHead({ back, kicker, title, sub })}
+            <div class="row-list">
+                ${posts.map((p, i) => `<a class="feed-item row" href="${postHref(p)}">
+                    <span class="row-side">${numbered ? `<span class="row-num">${i + 1}</span>` : ''}${kindLabel(p)}<time datetime="${Utils.escapeHtml(p.date || '')}">${Utils.formatDate(p.date)}</time></span>
+                    <span class="row-main">
+                        <h2 class="feed-item-title">${Utils.escapeHtml(p.title)}</h2>
+                        <p>${Utils.escapeHtml(p.description || '')}</p>
+                    </span>
+                </a>`).join('')}
             </div>
         </div>`;
-    initInlinePdfs();
 }
 
 /* ============================================
@@ -4185,6 +4199,7 @@ function renderTaxonomyPage(app, heading, posts, backHref) {
 async function renderDocsPage({ slug } = {}) {
     const app = document.getElementById('app');
     const posts = await ContentService.getPosts();
+    if (ContentService.failed) return renderOffline();
     const docs = posts.filter(p => p.type === 'doc');
     Head.set({ title: 'Docs', description: 'Documentation and tutorials.' });
 
@@ -4209,7 +4224,7 @@ async function renderDocsPage({ slug } = {}) {
     }
 
     const target = slug ? docs.find(d => d.slug === slug) : docs[0];
-    if (!target) { app.innerHTML = '<p style="padding:48px;text-align:center;">Doc not found.</p>'; return; }
+    if (!target) return renderNotFound(slug, 'Doc');
 
     Head.set({
         title: target.title || 'Docs',
@@ -4217,8 +4232,8 @@ async function renderDocsPage({ slug } = {}) {
     });
 
     app.innerHTML = `
-        <button class="docs-mobile-toggle" type="button" id="docs-nav-toggle" aria-label="Show documentation menu">&#9776; Docs menu</button>
         <div class="docs-layout">
+            <button class="docs-mobile-toggle" type="button" id="docs-nav-toggle">All docs</button>
             <aside class="docs-sidebar" id="docs-sidebar">
                 ${[...groups.entries()].map(([name, list]) => `
                     <h4>${Utils.escapeHtml(Utils.titleCase(name))}</h4>
@@ -4236,7 +4251,7 @@ async function renderDocsPage({ slug } = {}) {
                 <nav id="docs-toc-nav"></nav>
             </aside>
         </div>
-        <button class="toc-mobile-toggle" type="button" id="toc-mobile-toggle" aria-label="Show on-page contents" hidden>&#9776; Contents</button>
+        <button class="toc-mobile-toggle" type="button" id="toc-mobile-toggle" aria-label="Show on-page contents" hidden>Contents</button>
     `;
 
     // Wire mobile docs-sidebar toggle + backdrop
@@ -4282,7 +4297,7 @@ async function renderDocsPage({ slug } = {}) {
         const tocAside = document.getElementById('docs-toc');
         const tocNav = document.getElementById('docs-toc-nav');
         tocNav.innerHTML = docTocItems.map(item =>
-            `<a href="#${item.id}" class="toc-link toc-level-${item.level}" data-id="${item.id}">${Utils.escapeHtml(item.text)}</a>`
+            `<a href="#/docs/${target.slug}#${item.id}" class="toc-link toc-level-${item.level}" data-id="${item.id}">${Utils.escapeHtml(item.text)}</a>`
         ).join('');
         tocAside.removeAttribute('hidden');
         document.body.classList.add('has-toc');

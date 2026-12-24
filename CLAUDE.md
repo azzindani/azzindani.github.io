@@ -1484,10 +1484,13 @@ it appears in open space with nothing anywhere near it.
 
 ## Pagination
 
-`renderFeedPage` uses numbered pagination (not infinite scroll). Page size
-is `CONFIG.postsPerPage`. The current page comes from `Router.query.get('p')`.
-Page changes call `history.replaceState` so the URL stays shareable but
-no `hashchange` event fires (we render in place).
+`renderFeedPage` uses numbered pagination (not infinite scroll): 15 rows on
+Projects, `CONFIG.postsPerPage` (9) on Blog, where a row carries a whole deck.
+The page (`p`) and the kind (`type`) come from `Router.query` and are written
+back by `syncUrl` with `history.replaceState`, so a filtered list can be shared
+and no `hashchange` fires (we render in place). **`syncUrl` also sets
+`Router._lastQuery`**, or the router thinks nothing changed and clicking Projects
+from page 2 of Projects does nothing.
 
 ## Post manifest schema (`content/posts.json`)
 
@@ -1607,10 +1610,32 @@ across pages.
 
 ## Page components
 
-- **Feed cards carry no author row.** One author wrote everything, so the
-  avatar-and-name opened 91 cards with the same words. The meta line is
-  kind, date and, for a repo, its host. There is no reading time on a card:
-  it was computed from the one-line description and read "1 min" everywhere.
+**Every page but the landing one shares one look: no boxes, ruled rows, and the
+mesh muted behind the words.** They were frosted cards, and the page titles sat
+straight on the mesh with wires through them.
+
+- **The scrim** is a flat `--ground-rgb` gradient on the layout's `::before`, clear
+  at the sides so the neurons show in the margins. Not a mask: a column runs to
+  15,000px and a mask that tall is a layer that tall. Not `backdrop-filter`. The
+  footer has no top margin on these routes, or the scrim's end shows as an edge.
+- **`pageHead({ back, kicker, title, sub })`** opens the pages. `sub` is HTML,
+  the rest is escaped.
+- **`postFormat(p)` says what an entry IS** (code, dataset, model, article, slides,
+  doc). Badges, the feed's filters and the counts ("21 datasets") all use it. Every
+  project used to say REPO, and Blog offered a Repos filter that matched nothing.
+  The dot is the mesh's own colours: purple data, blue code, both for a model.
+- **`renderFeedItem` is the feed's row**, with cover, deck and tags.
+  **`renderListPage` is for tags, topics and collections**: every entry on one page,
+  short rows, no media. 28 feed cards were 6,600px and started pdf.js for a list.
+- **A collection is numbered only when its posts carry `order`** (`isSeries`).
+  Otherwise it is a set, newest first.
+- **Something missing goes to `renderNotFound(slug, 'Post')`**, which shows "couldn't
+  load" instead when the manifest itself failed (`ContentService.failed`).
+- **A page that waits for something must check it is still wanted** (`left` in
+  `renderPostPage` and `renderFeedPage`). A slow README drew itself over the next page.
+- **Related posts** are scored: same collection, then topic, then shared tags.
+- No author row and no reading time on a row: one person wrote everything, and the
+  time was computed from the one-line description.
 - **Back links go to the post's own feed** (`feedOf`: Projects or Blog).
   "Back to feed" pointed at `#/`, which became the landing page. Index pages
   with no feed of their own say "Home".
