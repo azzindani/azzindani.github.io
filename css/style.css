@@ -93,6 +93,7 @@ a .icon, button .icon { stroke-width: 2.2; }
     /* The mesh's two kinds, as the page draws them: bio purple, ai blue. */
     --bio: #9333ea;
     --ai: #2563eb;
+    --glow-rgb: 37, 99, 235;
     --on-primary: #ffffff;
     --color-surface: #ffffff;
     --color-surface-rgb: 255, 255, 255;
@@ -125,6 +126,7 @@ a .icon, button .icon { stroke-width: 2.2; }
     --ground-rgb: 15, 23, 42;
     --bio: #b975ff;
     --ai: #6691ff;
+    --glow-rgb: 102, 145, 255;
     --on-primary: #0b1020;
     --color-surface: #131a30;
     --color-surface-rgb: 19, 26, 48;
@@ -158,6 +160,7 @@ a .icon, button .icon { stroke-width: 2.2; }
     --ground-rgb: 15, 23, 42;
     --bio: #b975ff;
     --ai: #6691ff;
+    --glow-rgb: 102, 145, 255;
     --on-primary: #0b1020;
         --color-surface: #131a30;
         --color-surface-rgb: 19, 26, 48;
@@ -188,6 +191,7 @@ a .icon, button .icon { stroke-width: 2.2; }
     --shadow-md: 0 4px 12px rgba(0,0,0,0.06);
     --shadow-lg: 0 8px 30px rgba(0,0,0,0.1);
     --transition: 0.2s ease;
+    --glide: 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
     --max-width: 1280px;
     --content-width: 760px;
     --feed-width: 800px;
@@ -385,6 +389,9 @@ body.boot-route #landing { display: none; }
     background: var(--color-primary-light);
     color: var(--color-primary);
 }
+/* In the bar, one pill slides between the tabs instead (GLIDES in js/app.js). */
+.nav-tabs .nav-tab, .nav-tabs .nav-tab:hover, .nav-tabs .nav-tab.active { background: none; transition: color var(--transition); }
+.nav-tabs .glide { border-radius: 100px; background: var(--color-primary-light); transition: transform var(--glide), width var(--glide), opacity 0.2s; }
 
 /* Mobile-only hamburger menu (desktop hides it). Two classes, because
    .nav-action-btn sets display further down and won: the button showed on
@@ -441,10 +448,11 @@ body.boot-route #landing { display: none; }
 /* Reading progress bar */
 .reading-progress {
     position: fixed; top: var(--nav-height); left: 0;
-    height: 3px; width: 0;
-    background: var(--color-primary);
+    height: 3px; width: 100%;
+    background: linear-gradient(90deg, var(--bio), var(--ai));
+    transform: scaleX(0);
+    transform-origin: 0 50%;
     z-index: 1001;
-    transition: width 0.1s linear;
 }
 
 /* ============================================
@@ -474,6 +482,7 @@ body.boot-route #landing { display: none; }
     border: none;
     text-decoration: none;
 }
+.btn:active { transform: scale(0.97); }
 
 .btn-primary {
     background: var(--color-primary);
@@ -699,6 +708,85 @@ body.boot-route #landing { display: none; }
 }
 @media (max-width: 380px) { .map-name { font-size: 0.62rem; } }
 
+/* The mark that slides to what it marks (GLIDES in js/app.js). */
+.row-list, .feed-list, .featured-row, .related-grid, .sidebar-list, .nav-tabs, .feed-tabs, .toc nav { position: relative; isolation: isolate; }
+.glide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    overflow: hidden;
+    contain: strict;
+    pointer-events: none;
+    opacity: 0;
+    transition: transform var(--glide), opacity 0.2s;
+}
+.glide.is-on { opacity: 1; }
+:is(.row-list, .feed-list, .featured-row, .related-grid, .sidebar-list) > .glide { background: rgba(var(--glow-rgb), 0.06); }
+:is(.row-list, .feed-list) > .glide::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: linear-gradient(var(--bio), var(--ai));
+}
+.glide b {
+    position: absolute;
+    top: -210px;
+    left: -210px;
+    width: 420px;
+    height: 420px;
+    background: radial-gradient(closest-side, rgba(var(--glow-rgb), 0.16), rgba(var(--glow-rgb), 0));
+}
+.feed-tabs .glide, .toc nav .glide { background: none; transition: transform var(--glide), width var(--glide), opacity 0.2s; }
+.feed-tabs .glide::after { content: ''; position: absolute; inset: auto 0 0; height: 2px; background: linear-gradient(90deg, var(--bio), var(--ai)); }
+.toc nav .glide::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--color-primary); }
+
+/* A page comes in from the top down, once. */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+.page-head, .post-header, .feed-filter-bar, .featured-card, .sidebar-card, :is(.row, .feed-item):nth-child(-n+8),
+.post-content > :nth-child(-n+4) { animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.featured-card { animation-delay: 60ms; }
+.featured-card:nth-child(2), .sidebar-card { animation-delay: 100ms; }
+.featured-card:nth-child(3), .sidebar-card:nth-child(2) { animation-delay: 140ms; }
+:is(.row, .feed-item):nth-child(2) { animation-delay: 40ms; }
+:is(.row, .feed-item):nth-child(3) { animation-delay: 80ms; }
+:is(.row, .feed-item):nth-child(4) { animation-delay: 120ms; }
+:is(.row, .feed-item):nth-child(5) { animation-delay: 160ms; }
+:is(.row, .feed-item):nth-child(6) { animation-delay: 200ms; }
+:is(.row, .feed-item):nth-child(n+7):nth-child(-n+8) { animation-delay: 240ms; }
+
+/* A table heading that sorts. */
+.th-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+}
+.th-sort::after {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 5px;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    opacity: 0.35;
+    transition: transform var(--transition), opacity var(--transition);
+}
+.th-sort:hover { color: var(--color-text); }
+.th-sort:hover::after { opacity: 0.8; }
+th[aria-sort] .th-sort { color: var(--color-primary); }
+th[aria-sort] .th-sort::after { opacity: 1; }
+th[aria-sort="ascending"] .th-sort::after { transform: scaleY(-1); }
+
 /* A list of entries: what each is on the left, what it does on the right. */
 .row-list { border-top: 1px solid var(--color-border); }
 .row {
@@ -809,11 +897,10 @@ body.boot-route #landing { display: none; }
     font-weight: 500;
     white-space: nowrap;
     color: var(--color-text-secondary);
-    border-bottom: 2px solid transparent;
-    transition: color var(--transition), border-color var(--transition);
+    transition: color var(--transition);
 }
 .feed-tab:hover { color: var(--color-text); }
-.feed-tab.active { color: var(--color-text); font-weight: 600; border-bottom-color: var(--color-primary); }
+.feed-tab.active { color: var(--color-text); }
 .feed-total { padding: 14px 0 12px; font-size: 0.92rem; font-weight: 600; }
 .feed-tab-count { font-size: 0.78rem; font-weight: 500; color: var(--color-text-secondary); }
 
@@ -1405,8 +1492,7 @@ article.feed-item {
     font-size: 0.85rem;
     color: var(--color-text-secondary);
     text-decoration: none;
-    border-left: 2px solid transparent;
-    transition: color var(--transition), border-color var(--transition);
+    transition: color var(--transition);
     line-height: 1.45;
 }
 .toc-level-3 {
@@ -1414,11 +1500,7 @@ article.feed-item {
     font-size: 0.82rem;
 }
 .toc-link:hover { color: var(--color-text); }
-.toc-link.active {
-    color: var(--color-primary);
-    font-weight: 600;
-    border-left-color: var(--color-primary);
-}
+.toc-link.active { color: var(--color-primary); }
 
 /* Mobile TOC affordance — a "Contents" button that slides up a panel
    when tapped. Hidden on desktop where the sidebar TOC is visible. */
@@ -2473,6 +2555,10 @@ body:not(.on-landing) .footer { margin-top: 0; }
     font-weight: 600;
     border-left-color: var(--color-primary);
 }
+.docs-main { min-width: 0; max-width: var(--content-width); }
+.docs-main .page-head h1 { font-size: clamp(1.8rem, 1.4rem + 1.6vw, 2.5rem); }
+.docs-main .art { width: 230px; height: 180px; }
+@media (max-width: 760px) { .docs-main .art { display: none; } }
 .docs-content {
     max-width: var(--content-width);
     min-width: 0; /* let it shrink inside the grid track */

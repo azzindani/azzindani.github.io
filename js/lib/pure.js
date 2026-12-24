@@ -164,6 +164,37 @@
         });
     }
 
+    // ── Sorting a table by a column ──
+    // A cell that starts with a number, as [value, unit]; anything else is null.
+    const SCALE = { k: 1e3, K: 1e3, M: 1e6, B: 1e9 };
+    function cellNumber(text) {
+        const m = String(text).trim().match(/^[~≈<>≤≥]?\s*([-−+]?)(\d[\d,]*(?:\.\d+)?|\.\d+)\s*(.*)$/);
+        if (!m) return null;
+        const n = parseFloat(m[2].replace(/,/g, '')) * (SCALE[m[3]] || 1);
+        return [m[1] === '-' || m[1] === '−' ? -n : n, SCALE[m[3]] ? '' : m[3]];
+    }
+    const blankCell = (t) => /^[-–—]?$/.test(String(t).trim());
+    // 'number', 'text', or null for a column that has no one order: numbers in
+    // different units, or nothing to tell its rows apart.
+    function columnKind(cells) {
+        const full = cells.filter(c => !blankCell(c));
+        if (new Set(full).size < 2) return null;
+        if (full.every(c => /^\d{4}-\d\d-\d\d/.test(c))) return 'text';
+        const nums = full.map(cellNumber);
+        if (nums.every(n => n)) return new Set(nums.map(n => n[1])).size === 1 ? 'number' : null;
+        return 'text';
+    }
+    // A sorted copy; blanks go last whichever way it runs, ties keep their order.
+    function sortRows(rows, textOf, kind, descending) {
+        const flip = descending ? -1 : 1;
+        return rows.slice().sort((a, b) => {
+            const x = textOf(a), y = textOf(b);
+            if (blankCell(x) || blankCell(y)) return blankCell(x) - blankCell(y);
+            return flip * (kind === 'number' ? cellNumber(x)[0] - cellNumber(y)[0]
+                : x.localeCompare(y, 'en', { numeric: true, sensitivity: 'base' }));
+        });
+    }
+
     const Pure = {
         slugify,
         extractYouTubeId,
@@ -172,6 +203,8 @@
         parseFrontmatter,
         extractMath,
         filterPosts,
+        columnKind,
+        sortRows,
     };
 
     if (typeof module !== 'undefined' && module.exports) {

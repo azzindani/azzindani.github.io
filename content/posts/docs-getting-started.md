@@ -13,7 +13,7 @@ order: 1
 
 This site is a single HTML page served straight from a GitHub repository.
 There is no build step, no framework and no bundler — the browser fetches
-`index.html`, one stylesheet and two scripts, and everything else is data.
+`index.html`, one stylesheet and a few scripts, and everything else is data.
 
 ## The moving parts
 
@@ -22,6 +22,7 @@ There is no build step, no framework and no bundler — the browser fetches
 | `index.html` | The shell. Every route renders into `#app`. |
 | `js/app.js` | Router, content service, page renderers, admin editor. |
 | `js/neural-bg.js` | The animated neural mesh behind the page. |
+| `js/scenes-3d.js` | The 3D drawings: the landing page's, and one per content page. |
 | `content/posts.json` | The manifest — the single source of truth for what exists. |
 | `content/posts/` | Markdown bodies, referenced by the manifest. |
 
@@ -45,4 +46,5 @@ opens. Adding a post means adding a manifest entry — see the next page.
 
 The mesh is decorative and drawn on a canvas. It follows scroll position on
 the home page, splitting into figures and recombining between them, and it
-respects `prefers-reduced-motion`. Every other page gets it as ambient drift.
+respects `prefers-reduced-motion`. On every other page it stands
+still until the pointer crosses the open ground beside the text.

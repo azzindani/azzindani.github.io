@@ -2142,6 +2142,8 @@ function createEngine(ENV) {
     // anyone who opened a post link directly, which is most inbound traffic.
     // init paints one frame either way, so the canvas still has its texture.
     let active = false;
+    // Off the landing page: a short run, for as long as the pointer stirs it.
+    let visiting = false, visitUntil = 0, pace = 0;
     // ── Phase state ──
     // `phase` is the scroll-driven target (0..PHASE_STOPS.length-1). Presence
     // and lane offsets ease toward the interpolated stop every frame, so the
@@ -3601,7 +3603,7 @@ function createEngine(ENV) {
     }
 
     function poke(x, y) {
-        if (reducedMotion || !active || !projSx) return;
+        if (reducedMotion || !(active || visiting) || !projSx) return;
         let best = -1, d2 = CFG.STIM_REACH * CFG.STIM_REACH;
         for (let i = 0; i < neurons.length; i++) {
             if (neurons[i].presence < 0.5 || neurons[i].formVis < 0.5) continue;
@@ -3614,7 +3616,7 @@ function createEngine(ENV) {
 
     let waves = [];
     function burst(x, y) {
-        if (reducedMotion || !active || !projSx) return;
+        if (reducedMotion || !(active || visiting) || !projSx) return;
         if (waves.length > 2) waves.shift();
         waves.push({ x, y, r: 0 });
     }
@@ -4723,7 +4725,7 @@ function createEngine(ENV) {
         ? (f) => requestAnimationFrame(f)
         : (f) => setTimeout(() => f(performance.now()), 16);
     function schedule() {
-        if (frameQueued || paused || !active) return;
+        if (frameQueued || paused || !(active || visiting)) return;
         frameQueued = true;
         raf(animate);
     }
@@ -4830,12 +4832,18 @@ function createEngine(ENV) {
 
     function animate(now) {
         frameQueued = false;
-        if (paused || !active) return;
+        if (paused || !(active || visiting)) return;
         if (!reducedMotion && paceSkip(now)) { schedule(); return; }
         const frameMs = lastTime ? now - lastTime : 16.667;
-        const dt = Math.min(frameMs / 16.667, 3); // normalize to ~60fps, cap at 3
+        let dt = Math.min(frameMs / 16.667, 3); // normalize to ~60fps, cap at 3
         if (!reducedMotion && lastTime) paceVerdict(now, frameMs);
         lastTime = now;
+        if (!active) {
+            // A visit: time comes up to speed, and runs down once left alone.
+            pace += ((now < visitUntil ? 1 : 0) - pace) * Math.min(1, 0.07 * dt);
+            if (now >= visitUntil && pace < 0.02) { visiting = false; return; }
+            dt *= pace;
+        }
 
         // Adaptive load shedding, in the order the costs actually rank.
         //
@@ -4936,6 +4944,7 @@ function createEngine(ENV) {
             const next = !!on;
             if (next === active) return;
             active = next;
+            visiting = false;
             if (active) { lastTime = 0; resetPacing(performance.now()); warmupFrames = 90; schedule(); warmShapes(250); }
             else render(performance.now());
         },
@@ -4946,6 +4955,16 @@ function createEngine(ENV) {
         setTheme(dark) { darkTheme = !!dark; refreshInk(); },
         poke,
         burst,
+        // A still mesh, touched: see `visiting`.
+        stir(x, y, wave) {
+            if (reducedMotion) return;
+            if (!active) {
+                const now = performance.now();
+                visitUntil = Math.max(visitUntil, now + (wave ? 2600 : 1400));
+                if (!visiting) { visiting = true; pace = 0; lastTime = 0; resetPacing(now); schedule(); }
+            }
+            if (wave) burst(x, y); else poke(x, y);
+        },
         setFocus,
         grab, turnBy,
         holdSpin() { spinHeld = !spinHeld; },
@@ -4954,7 +4973,7 @@ function createEngine(ENV) {
             resize(w, h, ratio);
             // Resizing clears the backing store; an idle canvas would stay
             // blank until the next route asked for a frame.
-            if (!active) render(performance.now());
+            if (!active && !visiting) render(performance.now());
         },
         phaseCount: PHASE_STOPS.length,
         painter() { return glPaint ? 'webgl' : '2d'; },
@@ -5003,6 +5022,7 @@ if (IN_WORKER) {
             case 'resize': engine.resize(m.w, m.h, m.ratio); break;
             case 'poke':   engine.poke(m.x, m.y); break;
             case 'burst':  engine.burst(m.x, m.y); break;
+            case 'stir':   engine.stir(m.x, m.y, m.wave); break;
             case 'focus':  engine.setFocus(m.area); break;
             case 'grab':   engine.grab(m.on, m.v); break;
             case 'turn':   engine.turnBy(m.a, m.b); break;
@@ -5168,6 +5188,7 @@ function startInWorker(el) {
         resize(w, h, ratio) { post({ type: 'resize', w, h, ratio }); },
         poke(x, y) { post({ type: 'poke', x, y }); },
         burst(x, y) { post({ type: 'burst', x, y }); },
+        stir(x, y, wave) { post({ type: 'stir', x, y, wave }); },
         setFocus(area) { post({ type: 'focus', area }); },
         grab(on, v) { post({ type: 'grab', on, v }); },
         turnBy(a, b) { post({ type: 'turn', a, b }); },
@@ -5227,6 +5248,8 @@ const api = window.NeuralBG = {
     poke(x, y) { if (backend) backend.poke(x, y); },
     // A wave of firing out from a point.
     burst(x, y) { if (backend) backend.burst(x, y); },
+    // Either of those on a page where the mesh stands still: it runs, then slows to a stop.
+    stir(x, y, wave) { if (backend) backend.stir(x, y, !!wave); },
     focus(area) { if (backend) backend.setFocus(area || null); },
     // The figure on screen, as a box in viewport px, or null; `onfigure` hears
     // when that changes. Take hold of it, turn it (radians about its upright

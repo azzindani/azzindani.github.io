@@ -101,6 +101,7 @@ function renderNotFound(badPath, what) {
         ${pageHead({
             kicker: '404',
             title: what ? `${what} not found` : 'This page wandered off',
+            art: artBox('check'),
             sub: safe ? `<code>${what ? '' : '#'}${safe}</code> ${what ? 'isn\'t here. It may have been renamed or taken down.' : 'doesn\'t match any page on this site.'}` : 'It doesn\'t exist or has been moved.',
         })}
         <div class="not-found-actions">
@@ -110,6 +111,7 @@ function renderNotFound(badPath, what) {
         </div>
         <p class="not-found-hint">Or search from anywhere with <kbd>⌘ K</kbd> / <kbd>Ctrl K</kbd>.</p>
     </div>`;
+    setupArt(document.querySelector('.not-found .art'));
 }
 
 // The list of posts never arrived, so nothing can be said to be missing from it.
@@ -134,6 +136,173 @@ function pageHead({ back, kicker, title, sub, art }) {
         ${sub ? `<p class="page-sub">${sub}</p>` : ''}
         ${art ? `${art.say || ''}</div>${art.box}` : ''}
     </header>`;
+}
+
+// ── Glides ──
+//
+// One mark per list, that slides to the thing it marks: the row under the pointer,
+// the tab that is on, the heading being read. Only its transform is animated. One
+// listener serves every list on every page, so a list needs no set-up of its own:
+// add it here. `rest` is where the mark waits; without one it fades out.
+const GLIDES = [
+    { box: '.row-list', item: '.row', bleed: 18, light: true },
+    { box: '.feed-list', item: '.feed-item', bleed: 18, light: true },
+    { box: '.featured-row', item: '.featured-card', bleed: 14, light: true },
+    { box: '.related-grid', item: '.related-card', bleed: 14, light: true },
+    { box: '.sidebar-list', item: '.sidebar-row', bleed: 10, light: true },
+    { box: '.nav-tabs', item: '.nav-tab', rest: '.active' },
+];
+function glideTo(box, el, { bleed = 0, light = false } = {}) {
+    let g = box.querySelector(':scope > .glide');
+    if (!el) { if (g) g.classList.remove('is-on'); return; }
+    if (!g) {
+        g = document.createElement('i');
+        g.className = 'glide';
+        g.setAttribute('aria-hidden', 'true');
+        if (light) g.append(document.createElement('b'));
+        box.append(g);
+    }
+    // Coming from nowhere it appears in place; from another row it travels.
+    const fresh = !g.classList.contains('is-on');
+    if (fresh) g.style.transitionProperty = 'opacity';
+    g.style.width = `${el.offsetWidth + bleed * 2}px`;
+    g.style.height = `${el.offsetHeight}px`;
+    g.style.transform = `translate(${el.offsetLeft - bleed}px, ${el.offsetTop}px)`;
+    if (fresh) { void g.offsetWidth; g.style.transitionProperty = ''; }
+    g.classList.add('is-on');
+}
+const glideRest = (sel, on = '.active') => document.querySelectorAll(sel).forEach(box => glideTo(box, box.querySelector(on)));
+function setupGlides() {
+    let box = null, el = null, kind = null, light = null;
+    const leave = () => { if (box && box.isConnected) glideTo(box, kind.rest ? box.querySelector(kind.rest) : null, kind); box = el = light = null; };
+    document.addEventListener('pointerover', (e) => {
+        if (e.pointerType !== 'mouse' || !(e.target instanceof Element)) return;
+        for (const k of GLIDES) {
+            const it = e.target.closest(k.item), b = it && it.closest(k.box);
+            if (!b) continue;
+            if (it === el) return;
+            if (b !== box) leave();
+            box = b; el = it; kind = k;
+            glideTo(b, it, k);
+            light = k.light ? b.querySelector(':scope > .glide > b') : null;
+            return;
+        }
+        if (box && !box.contains(e.target)) leave();
+    }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', leave);
+    // The light under the pointer, in a row that is lit.
+    window.addEventListener('pointermove', (e) => {
+        if (!light) return;
+        const r = el.getBoundingClientRect();
+        light.style.transform = `translate(${e.clientX - r.left + kind.bleed}px, ${e.clientY - r.top}px)`;
+    }, { passive: true });
+    // Words settle at their real width once the font is in.
+    const settle = () => glideRest('.nav-tabs, .feed-tabs, .toc nav');
+    window.addEventListener('resize', settle, { passive: true });
+    if (document.fonts) document.fonts.ready.then(settle);
+}
+
+// ── The mesh in the margins ──
+//
+// Off the landing page the mesh stands still. The pointer over open ground wakes
+// it: cells near it fire, a click sends a wave, and it slows to a stop after. Only
+// where a graphics card draws it, so a reading page never pays for it in frames.
+function setupPageMesh() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ground = 'html, body, #app, .feed-layout, .page, .post-layout, .docs-layout, .pdf-viewer';
+    const open = (e) => !document.body.classList.contains('on-landing') && window.NeuralBG && window.NeuralBG.painter === 'webgl'
+        && e.target instanceof Element && e.target.matches(ground);
+    let at = 0;
+    window.addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse' || e.timeStamp - at < 110 || !open(e)) return;
+        at = e.timeStamp;
+        window.NeuralBG.stir(e.clientX, e.clientY);
+    }, { passive: true });
+    window.addEventListener('click', (e) => {
+        if (open(e) && !String(window.getSelection())) window.NeuralBG.stir(e.clientX, e.clientY, true);
+    });
+}
+
+// ── What every page of text can do ── (posts and docs)
+//
+// How far down it the reader is, which heading they are under, code to copy,
+// pictures to enlarge, tables to sort.
+function setupReading(content, items) {
+    if (!content) return;
+    initLightbox('.post-content');
+    content.querySelectorAll('.code-block').forEach(block => {
+        const btn = document.createElement('button');
+        btn.className = 'code-copy-btn';
+        btn.type = 'button';
+        btn.textContent = 'Copy';
+        btn.setAttribute('aria-label', 'Copy code to clipboard');
+        btn.addEventListener('click', () => {
+            const code = block.querySelector('code');
+            navigator.clipboard.writeText(code ? code.textContent : block.textContent)
+                .then(() => { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy'; }, 2000); })
+                .catch(() => showToast('Copy failed', 'error'));
+        });
+        block.appendChild(btn);
+    });
+    content.querySelectorAll('table').forEach(setupSort);
+
+    const bar = document.getElementById('reading-progress');
+    const toc = document.querySelector('.toc'), nav = toc && toc.querySelector('nav');
+    const links = nav ? [...nav.querySelectorAll('.toc-link')] : [];
+    const headings = items.map(i => document.getElementById(i.id)).filter(Boolean);
+    let queued = false, now = null;
+    const read = () => {
+        queued = false;
+        const r = content.getBoundingClientRect();
+        // Done when its last line is on screen, not when it has left the top.
+        const span = Math.max(1, r.height - window.innerHeight * 0.6);
+        if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, -r.top / span))})`;
+        if (!links.length) return;
+        let id = '';
+        for (const h of headings) { if (h.getBoundingClientRect().top < 130) id = h.id; else break; }
+        if (id === now) return;
+        now = id;
+        links.forEach(l => l.classList.toggle('active', l.dataset.id === id));
+        const on = links.find(l => l.dataset.id === id);
+        glideTo(nav, on);
+        // A long list of headings keeps the current one in view.
+        if (on && toc.scrollHeight > toc.clientHeight) toc.scrollTop = on.offsetTop - toc.clientHeight / 2;
+    };
+    const onScroll = () => { if (!queued) { queued = true; requestAnimationFrame(read); } };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    Cleanup.add(() => { window.removeEventListener('scroll', onScroll); if (bar) bar.style.transform = 'scaleX(0)'; });
+    read();
+}
+
+// A table's headings sort it: numbers from the largest, words from A, a third
+// press puts it back. A column whose numbers are in different units is left
+// alone, because sorting it would put 900 MB above 8 GB.
+function setupSort(table) {
+    const head = table.tHead && table.tHead.rows[0], body = table.tBodies[0];
+    if (!head || !body || body.rows.length < 3 || table.querySelector('[colspan], [rowspan]')) return;
+    const first = [...body.rows];
+    const text = (row, i) => (row.cells[i] ? row.cells[i].textContent.trim() : '');
+    [...head.cells].forEach((th, i) => {
+        const kind = Pure.columnKind(first.map(r => text(r, i)));
+        if (!kind || !th.textContent.trim()) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'th-sort';
+        btn.append(...th.childNodes);
+        th.append(btn);
+        btn.addEventListener('click', () => {
+            const ways = kind === 'number' ? ['descending', 'ascending'] : ['ascending', 'descending'];
+            const way = [...ways, null][ways.indexOf(th.getAttribute('aria-sort')) + 1];
+            [...head.cells].forEach(c => c.removeAttribute('aria-sort'));
+            if (way) th.setAttribute('aria-sort', way);
+            const rows = way ? Pure.sortRows(first, r => text(r, i), kind, way === 'descending') : first;
+            const was = new Map(rows.map(r => [r, r.offsetTop]));
+            body.append(...rows);
+            if (rows.length > 60 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const by = rows.map(r => was.get(r) - r.offsetTop);
+            rows.forEach((r, k) => { if (by[k]) r.animate([{ transform: `translateY(${by[k]}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
+        });
+    });
 }
 
 // ── The content pages' drawings ── (js/scenes-3d.js)
@@ -637,7 +806,7 @@ const Router = {
 
         // Hide reading progress bar unless on post page
         const prog = document.getElementById('reading-progress');
-        if (prog) prog.style.width = '0';
+        if (prog) prog.style.transform = 'scaleX(0)';
 
         // Highlight current navbar tab
         document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
@@ -648,6 +817,8 @@ const Router = {
             : hash.startsWith('/admin') ? 'admin'
             : '';
         if (tabKey) document.querySelectorAll(`.nav-tab[data-tab="${tabKey}"]`).forEach(t => t.classList.add('active'));
+
+        glideRest('.nav-tabs');
 
         const finishRender = () => { if (anchor) requestAnimationFrame(() => scrollToAnchor(anchor)); };
         if (this.routes[hash]) {
@@ -1312,6 +1483,7 @@ async function renderFeedPage(opts = {}) {
             t.classList.toggle('active', on);
             t.setAttribute('aria-pressed', on);
         });
+        glideRest('.feed-tabs');
         if (resetPage) syncUrl();
         showOnMap(filtered.length < scopedPosts.length ? filtered.map(p => p.slug) : null);
         renderPage();
@@ -3095,9 +3267,9 @@ function renderSidebar(posts) {
         ${topCollections.length ? `
         <section class="sidebar-card">
             <h2>Collections</h2>
-            ${topCollections.map(([name, list]) => `<a class="sidebar-row" href="#/collection/${encodeURIComponent(name)}">
+            <div class="sidebar-list">${topCollections.map(([name, list]) => `<a class="sidebar-row" href="#/collection/${encodeURIComponent(name)}">
                 <span>${Utils.escapeHtml(Utils.titleCase(name))}</span><span class="sidebar-count">${list.length}</span></a>`).join('')}
-            <a class="sidebar-row sidebar-all" href="#/collections">All collections</a>
+            <a class="sidebar-row sidebar-all" href="#/collections">All collections</a></div>
         </section>` : ''}
         ${topTags.length ? `
         <section class="sidebar-card">
@@ -3606,9 +3778,6 @@ async function renderPostPage({ slug }) {
         });
     }
 
-    // Image lightbox: clicking any post-content image opens a fullscreen view.
-    initLightbox('.post-content');
-
     // Mobile TOC toggle
     const tocToggle = document.getElementById('toc-mobile-toggle');
     const tocEl = document.querySelector('.toc');
@@ -3631,53 +3800,7 @@ async function renderPostPage({ slug }) {
     // Render mermaid diagrams
     renderMermaidBlocks('.post-content');
 
-    // Copy code buttons (delegated to .code-block wrapper)
-    document.querySelectorAll('.post-content .code-block').forEach(block => {
-        const btn = document.createElement('button');
-        btn.className = 'code-copy-btn';
-        btn.type = 'button';
-        btn.textContent = 'Copy';
-        btn.setAttribute('aria-label', 'Copy code to clipboard');
-        btn.addEventListener('click', () => {
-            const code = block.querySelector('code');
-            const text = code ? code.textContent : block.textContent;
-            navigator.clipboard.writeText(text)
-                .then(() => { btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = 'Copy', 2000); })
-                .catch(() => showToast('Copy failed', 'error'));
-        });
-        block.appendChild(btn);
-    });
-
-    // Reading progress bar
-    const progressBar = document.getElementById('reading-progress');
-    const postContent = document.querySelector('.post-content');
-    if (progressBar && postContent) {
-        const scrollHandler = () => {
-            const rect = postContent.getBoundingClientRect();
-            const total = postContent.offsetHeight;
-            const visible = Math.min(Math.max(-rect.top, 0), total);
-            progressBar.style.width = `${(visible / total) * 100}%`;
-        };
-        window.addEventListener('scroll', scrollHandler, { passive: true });
-        Cleanup.add(() => { window.removeEventListener('scroll', scrollHandler); progressBar.style.width = '0'; });
-    }
-
-    // TOC active tracking
-    if (tocItems.length > 2) {
-        const tocLinks = document.querySelectorAll('.toc-link');
-        const headings = tocItems.map(item => document.getElementById(item.id)).filter(Boolean);
-        const tocScrollHandler = () => {
-            let current = '';
-            headings.forEach(h => {
-                if (h.getBoundingClientRect().top < 120) current = h.id;
-            });
-            tocLinks.forEach(link => {
-                link.classList.toggle('active', link.dataset.id === current);
-            });
-        };
-        window.addEventListener('scroll', tocScrollHandler, { passive: true });
-        Cleanup.add(() => window.removeEventListener('scroll', tocScrollHandler));
-    }
+    setupReading(document.querySelector('.post-content'), tocItems);
 
     // Scroll to anchor if hash has one (e.g. #/post/slug#heading-id)
     const anchor = window.location.hash.split('#').pop();
@@ -4711,9 +4834,12 @@ async function renderDocsPage({ slug } = {}) {
                         </a>`).join('')}
                 `).join('')}
             </aside>
+            <div class="docs-main">
+            ${pageHead({ title: target.title, sub: Utils.escapeHtml(target.description || ''), art: artBox('deck') })}
             <article class="docs-content post-content" id="docs-content">
                 <div class="loading-state"><div class="spinner"></div></div>
             </article>
+            </div>
             <aside class="toc" id="docs-toc" aria-label="On this page" hidden>
                 <div class="toc-header">On this page</div>
                 <nav id="docs-toc-nav"></nav>
@@ -4758,7 +4884,10 @@ async function renderDocsPage({ slug } = {}) {
     const docTocItems = [];
     try { await configureMarked({ hljs, tocItems: docTocItems }); } catch (e) { if (!left) renderOffline(); return; }
     if (left) return;
-    await renderMarkdownInto(document.getElementById('docs-content'), post.body);
+    const body = document.getElementById('docs-content');
+    await renderMarkdownInto(body, post.body);
+    body.innerHTML = dropRepeatedTitle(body.innerHTML, target.title);
+    setupArt(document.querySelector('.docs-layout .art'));
     renderMermaidBlocks('#docs-content');
 
     // Populate the on-this-page TOC if the doc has enough headings.
@@ -4779,18 +4908,8 @@ async function renderDocsPage({ slug } = {}) {
                 tocAside.setAttribute('data-mobile-open', open ? '0' : '1');
             });
         }
-
-        // Active heading tracking
-        const links = tocNav.querySelectorAll('a');
-        const headings = docTocItems.map(i => document.getElementById(i.id)).filter(Boolean);
-        const handler = () => {
-            let curr = '';
-            headings.forEach(h => { if (h.getBoundingClientRect().top < 140) curr = h.id; });
-            links.forEach(a => a.classList.toggle('active', a.dataset.id === curr));
-        };
-        window.addEventListener('scroll', handler, { passive: true });
-        Cleanup.add(() => window.removeEventListener('scroll', handler));
     }
+    setupReading(document.getElementById('docs-content'), docTocItems);
 }
 
 /* ============================================
@@ -4976,6 +5095,8 @@ const CommandPalette = (() => {
 })();
 
 document.addEventListener('DOMContentLoaded', () => {
+    setupGlides();
+    setupPageMesh();
     // ── Footer year ──
     // Static markup carries the year the file was last touched, which goes
     // stale silently. One line here keeps it right without a build step.

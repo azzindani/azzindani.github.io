@@ -1712,6 +1712,20 @@ straight on the mesh with wires through them.
   Pointing at a block names it as a link, a click opens it, a tap only names it. The
   feed's filters and search dim the rest (`showOnMap`), and a row lights its own block.
   Its blocks must stay in the order of `keys`, which is how one is told from another.
+- **One mark slides to what it marks** (`GLIDES` in `js/app.js`): the row under the
+  pointer, the tab that is on, the heading being read. Two document listeners serve
+  every list on every page; add a list there, not a handler of its own. Only the
+  transform moves. A new list's box needs the CSS rule beside `.glide` too.
+- **`setupReading(content, items)` is what a page of text can do**, posts and docs alike:
+  progress bar, contents, copy buttons, enlarging pictures, and tables that sort by
+  their headings (`setupSort`; `Pure.columnKind` leaves a column alone when its numbers
+  are in different units, because that has no honest order).
+- **The mesh in the margins stands still until the pointer crosses open ground**
+  (`setupPageMesh`, `NeuralBG.stir`): cells near it fire, a click sends a wave, then time
+  runs down to a stop. Only with the graphics-card painter, never over text.
+- **The budget is 8.3ms a frame (120Hz) at 4x CPU, 1440x900.** 99th percentile of frame
+  work: pointer over Projects' rows 7.8, over a long list 6.4, scrolling Vera's page 6.3,
+  changing tabs 5.0, scrolling docs 6.7. The mean was 2.5-3.7 before all this, 2.9-5.3 now.
 - **Narrower pages open on a scene about their subject** (`ART`, `artFor`: first match
   wins, `code` when nothing does). A tag, topic or collection is judged by its own name
   first, then by what most of it is. Add a subject by adding words to `ART`; a new scene
@@ -1963,7 +1977,8 @@ Four things this changed, each of which was a wrong assumption first:
 0 — the full undivided mesh, the most expensive state there is — and it drifted
 at ~55fps behind body text on `/blog`, `/post/:slug` and `/docs`. Measured on
 `/blog` at 4x: **36.1ms median with it against 22.8ms without, and 61 of 76
-frames over 32ms against 1.** It now animates on the landing route only.
+frames over 32ms against 1.** It now animates on the landing route only, bar a short run
+where a graphics card draws it and the pointer asks (`stir`, see "Page components").
 
 Two details that make that safe:
 
@@ -2182,7 +2197,7 @@ node tools/build-content-files.js
 
 A small UMD module holding side-effect-free utilities:
 `slugify`, `extractYouTubeId`, `parseRepoUrl`, `rewriteRelativeAssetPaths`,
-`parseFrontmatter`, `extractMath`, `filterPosts`. Loaded as a global
+`parseFrontmatter`, `extractMath`, `filterPosts`, `columnKind`, `sortRows`. Loaded as a global
 `window.Pure` in the browser and as a CommonJS module in tests. **Add new
 pure helpers here** so they're testable in Node without jsdom.
 

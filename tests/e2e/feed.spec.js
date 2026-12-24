@@ -952,6 +952,38 @@ test('a filter leaves its own blocks lit, and a row lights the block it is', asy
     expect((await last())[0].length).toBe(1);
 });
 
+test('one mark slides along a list to the row under the pointer', async ({ page }) => {
+    await page.goto('/#/category/mcp');
+    const rows = page.locator('.row'), mark = page.locator('.row-list > .glide');
+    await rows.nth(1).hover();
+    await expect(mark).toHaveClass(/is-on/);
+    const top = async (l) => (await l.boundingBox()).y;
+    await expect.poll(async () => Math.abs(await top(mark) - await top(rows.nth(1)))).toBeLessThan(1.5);
+    await rows.nth(3).hover();
+    await expect.poll(async () => Math.abs(await top(mark) - await top(rows.nth(3)))).toBeLessThan(1.5);
+    await expect(mark).toHaveCount(1);
+    await page.locator('h1').hover();
+    await expect(mark).not.toHaveClass(/is-on/);
+});
+
+test('docs: headings sort a table and put it back, and the contents follow the reader', async ({ page }) => {
+    await page.goto('/#/docs/docs-getting-started');
+    const col = page.locator('.docs-content table').first().locator('tbody td:first-child');
+    await expect(col.first()).toBeVisible();
+    const was = await col.allTextContents(), sort = page.locator('.th-sort').first();
+    await sort.click();
+    await expect(page.locator('th').first()).toHaveAttribute('aria-sort', 'ascending');
+    expect(await col.allTextContents()).toEqual([...was].sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })));
+    await sort.click();
+    await sort.click();
+    expect(await col.allTextContents()).toEqual(was);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+    await expect(page.locator('.toc-link.active')).toHaveCount(1);
+    await expect(page.locator('.toc nav > .glide')).toHaveClass(/is-on/);
+    expect(await page.evaluate(() => new DOMMatrix(getComputedStyle(document.getElementById('reading-progress')).transform).a)).toBeGreaterThan(0.9);
+});
+
 test('content pages stand without their drawings', async ({ page }) => {
     await page.route(/scenes-3d\.js/, r => r.abort());
     for (const r of ['projects', 'collections', 'tag/legal']) {
@@ -980,6 +1012,28 @@ test('a README is never shown unchecked', async ({ page }) => {
     await page.goto('/#/post/vera');
     await expect(page.locator('h1')).toHaveText("This page couldn't load");
     await expect(page.locator('#planted')).toHaveCount(0);
+});
+
+test('off the landing page the mesh wakes for the pointer and comes to rest', async ({ page }) => {
+    await allowSoftwareGL(page);
+    await page.evaluate(() => { location.hash = '#/collections'; });
+    await expect(page.locator('.collection-card').first()).toBeVisible();
+    const sum = () => page.evaluate(() => {
+        const c = document.getElementById('neural-bg'), k = document.createElement('canvas');
+        k.width = 480; k.height = 300;
+        const x = k.getContext('2d');
+        x.drawImage(c, 0, 0, 480, 300);
+        return x.getImageData(0, 0, 480, 300).data.reduce((h, v, i) => (h * 31 + v * (i + 1)) >>> 0, 7);
+    });
+    await page.waitForTimeout(400);
+    const still = await sum();
+    await page.waitForTimeout(500);
+    expect(await sum()).toBe(still);
+    await page.mouse.move(40, 400);
+    await page.mouse.move(60, 460, { steps: 4 });
+    await expect.poll(sum).not.toBe(still);
+    // Left alone, it stops.
+    await expect.poll(async () => { const a = await sum(); await page.waitForTimeout(400); return a === await sum(); }, { timeout: 15000 }).toBe(true);
 });
 
 test('the slider picks which of the four fits, by hand, key or click', async ({ page }) => {

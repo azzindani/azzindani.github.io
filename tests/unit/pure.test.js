@@ -185,3 +185,23 @@ describe('filterPosts', () => {
         expect(filterPosts(posts, { category: 'demo', type: 'repo' })).toHaveLength(1);
     });
 });
+
+describe('sorting a table by a column', () => {
+    const { columnKind, sortRows } = Pure;
+    it('tells numbers, words and columns with no one order apart', () => {
+        expect(columnKind(['1,444,545', '210,871', '—'])).toBe('number');
+        expect(columnKind(['9.8M', '20.6M', '900K'])).toBe('number');
+        expect(columnKind(['12 ms', '8 ms', '101 ms'])).toBe('number');
+        expect(columnKind(['8 GB', '900 MB', '1 GB'])).toBe(null);
+        expect(columnKind(['France', 'Finland', 'EU'])).toBe('text');
+        expect(columnKind(['2026-12-06', '2025-01-01'])).toBe('text');
+        expect(columnKind(['yes', 'yes', ''])).toBe(null);
+    });
+    it('sorts by value, blanks last both ways', () => {
+        const rows = ['900K', '', '9.8M', '−3', '20.6M'], own = r => r;
+        expect(sortRows(rows, own, 'number', true)).toEqual(['20.6M', '9.8M', '900K', '−3', '']);
+        expect(sortRows(rows, own, 'number', false)).toEqual(['−3', '900K', '9.8M', '20.6M', '']);
+        expect(sortRows(['v10', 'V2', 'a'], own, 'text', false)).toEqual(['a', 'V2', 'v10']);
+        expect(rows[0]).toBe('900K');
+    });
+});
