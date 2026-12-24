@@ -387,7 +387,11 @@ function face() {
     const x0 = Math.min(...xs), y0 = Math.min(...ys);
     const k = 100 / Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
     const nodes = KP.map(([x, y]) => [+((x - x0) * k).toFixed(1), +((y - y0) * k).toFixed(1)]);
-    return { nodes, edges, depth, back, merged: merged.size, tris: F.length };
+    // Nearness to the viewer, about the middle of the figure's own depth: the
+    // axis the canvas turns it on as its stage arrives.
+    const zv = KP.map(p => p[2]), zc = (Math.min(...zv) + Math.max(...zv)) / 2;
+    const z = zv.map(v => Math.round((v - zc) * k));
+    return { nodes, z, edges, depth, back, merged: merged.size, tris: F.length };
 }
 
 const fmt  = (n) => n.map(([x, y]) => `${x} ${y}`).join(' ');
@@ -421,4 +425,5 @@ if (require.main === module) {
     console.log(`XY: '${fmt(r.nodes)}'`);
     console.log(`E:  '${fmtE(r.edges)}'`);
     console.log(`D:  '${r.depth.join('')}'`);
+    console.log(`Z:  '${r.z.join(' ')}'`);
 }

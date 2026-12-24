@@ -72,7 +72,7 @@ function rng(seed) {
 }
 
 // A bio cell the way neural-bg.js draws one: soma, a lighter nucleus, and a
-// few curved dendrites biased AWAY from the axon so they do not overlap it.
+// few straight dendrites biased AWAY from the axon so they do not overlap it.
 // Kept short on purpose — the head figure taught this the hard way, that a
 // starburst longer than the gap between nodes turns a graph into a mush.
 function bioCell(x, y, r, rand) {
@@ -82,10 +82,11 @@ function bioCell(x, y, r, rand) {
     for (let i = 0; i < n; i++) {
         const a = axon + Math.PI + (rand() - 0.5) * 2.4;
         const len = r * (2.6 + rand() * 1.8);
-        const cx = x + Math.cos(a) * len * 0.55 + (rand() - 0.5) * len * 0.4;
-        const cy = y + Math.sin(a) * len * 0.55 + (rand() - 0.5) * len * 0.4;
-        d += `<path d="M${x.toFixed(1)} ${y.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ` +
-             `${(x + Math.cos(a) * len).toFixed(1)} ${(y + Math.sin(a) * len).toFixed(1)}"/>`;
+        // The two draws the curve used to take, so the rest of the card's seeded
+        // placement does not move.
+        rand(); rand();
+        d += `<path d="M${x.toFixed(1)} ${y.toFixed(1)} ` +
+             `L${(x + Math.cos(a) * len).toFixed(1)} ${(y + Math.sin(a) * len).toFixed(1)}"/>`;
     }
     // The axon: one longer process the other way.
     const alen = r * (3.2 + rand() * 1.6);

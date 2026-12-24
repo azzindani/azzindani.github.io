@@ -444,6 +444,36 @@ test('a figure still forms under reduced motion', async ({ page }) => {
     }, null, { timeout: 8000 });
 });
 
+test('a figure stops turning once its stage is at rest', async ({ page }) => {
+    // It turns in with the scroll and then holds: only the cells and the
+    // signals still move. Drawn on the main thread so it can be read.
+    await page.addInitScript(() => { delete HTMLCanvasElement.prototype.transferControlToOffscreen; });
+    await page.goto('/');
+    await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.thread);
+    await page.evaluate(() => {
+        const r = document.querySelectorAll('.lp-stage')[1].getBoundingClientRect();
+        scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' });
+    });
+    // Share of the lit pixels that stay as they are over ~0.9s. The wires are
+    // about half of what is lit; a figure still turning leaves next to none.
+    const held = () => page.evaluate(async () => {
+        const c = document.getElementById('neural-bg'), x = c.getContext('2d');
+        const F = [];
+        for (let i = 0; i < 4; i++) {
+            F.push(x.getImageData(0, 0, c.width >> 1, c.height).data);
+            await new Promise(r => setTimeout(r, 300));
+        }
+        let lit = 0, same = 0;
+        for (let i = 3; i < F[0].length; i += 4) {
+            let lo = 255, hi = 0;
+            for (const f of F) { lo = Math.min(lo, f[i]); hi = Math.max(hi, f[i]); }
+            if (hi > 40) { lit++; if (hi - lo <= 12) same++; }
+        }
+        return lit > 5000 ? same / lit : 0;
+    });
+    await expect.poll(held, { timeout: 15000 }).toBeGreaterThan(0.35);
+});
+
 test('leaving the landing page resets the background phase', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.lp-hero')).toBeVisible({ timeout: 10000 });

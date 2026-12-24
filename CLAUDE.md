@@ -737,8 +737,8 @@ against ~110 bio cells, and no node budget can be raised to meet it —
   bare vertices are skinned to the cells (`junctionSkin`), so the mesh flies
   in and scatters with them. Once formed it HOLDS STILL — see "Junction
   figures hold still and fire" below.
-- A junction figure's structured wires are straight (`drawWirePathRaw`), or the
-  bio curve would not meet the straight junction wires beside it.
+- Every wire in the mesh is straight, so cell-to-cell wires meet the junction
+  wires beside them.
 - **Everything scales with the drawn size.** The cell COUNT follows the drawn
   area (`JUNCTION_REF_H`, 700px: the face at 1440x900), and wire width and cell
   size follow the drawn height (`wireScale`, to the 0.7 power). A phone draws
@@ -1026,6 +1026,39 @@ into their own wiring.
 **`BRAIN_FIT_W` is the skeleton's width, not the drawn width.** At 0.46 the
 brain measured touching x = 0: the ~29px of clearance either side at 1440 is
 exactly what `FORM_FLOAT`'s orbit plus the soma radius then spend. 0.44.
+
+### Assembling and turning (stages 1, 5 and 7)
+
+**A figure is built by its neurons; nothing fades in where it is going to be.**
+~390 of the brain's 500 vertices are bare, and their wires used to fade in
+around the cells once those had nearly landed. The owner asked for "not
+spawning, but neurons assembles". So each bare vertex belongs to one cell
+(`home`, its territory in `junctionLinks`), starts FOLDED into that cell while
+it is still drifting (`UNFOLD_FROM`), and opens out as the cell flies in
+(`placeJunctions`). The patches join where they meet, and leaving plays it
+backwards. The wire fade is over by formation 0.34, while the patches are still
+folded.
+
+**The turn follows the scroll, never the clock.** `*_MESH_Z` is how near each
+vertex is to the viewer; `turnPoint` rotates about the upright axis. A figure
+arrives at `TURN` (0.75 rad), comes round as its stage settles and is square on
+from `TURN_REST` on; leaving, it turns on the other way. `updateTurn` snaps the
+last thousandth of a radian, so at rest the angle is exactly 0 and the figure
+holds still, as "Junction figures hold still and fire" demands. Perspective
+applies only to the depth the turn ADDS, so at 0 every vertex is exactly where
+the generator put it. None of this runs under reduced motion.
+
+- The generators print `Z` beside `XY`/`E`/`D`; `make-brain.js --write` writes
+  it. A unit test checks that every node has one.
+- **Straight lines only.** Wires, neurites and cell bodies are all `lineTo`; the
+  owner asked for no curves in the 3D graphics, and a unit test holds it. Circles
+  stay for what is round (nuclei, boutons, signals).
+- **Figures are built ahead** (`warmShapes`), one at a time while the first
+  stage rests. Built on demand, each cost one long frame in the middle of the
+  transition that first showed it.
+
+Worst frame on a first pass down the page, 390x844, 4x CPU, main thread: 85ms
+before, 45 after; median 15.5 against 12.8.
 
 ### The network band (stage 3)
 
@@ -1654,8 +1687,7 @@ machine that keeps up never paces.
 **Off-screen cells and wires are skipped**, which is 12-17% of visible cells at
 any moment. Each cell carries `n.reach` (axon with its arbor, a dendrite with a
 far-end branch, or the glow) and is culled only when that whole reach is off
-the viewport; wires only when both ends are beyond the same edge, padded for
-the bio curve. Verified pixel-identical by rendering the same frozen state
+the viewport; wires only when both ends are beyond the same edge. Verified pixel-identical by rendering the same frozen state
 with and without culling on 390x844 and 1440x900: 0 differing values.
 
 ### Performance: this canvas is PAINT-bound, and almost nothing else is

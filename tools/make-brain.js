@@ -114,6 +114,8 @@ function brain() {
     const k = 100 / Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
     return {
         nodes: ids.map(v => [+((P[v][0] - x0) * k).toFixed(1), +((P[v][1] - y0) * k).toFixed(1)]),
+        // Nearness to the viewer, from the midline: the axis the figure turns on.
+        z: ids.map(v => Math.round(P[v][2] * k)),
         edges: wires.map(w => [idOf.get(w.a), idOf.get(w.b)]),
         depth,
     };
@@ -135,11 +137,12 @@ if (require.main === module) {
     const r = brain();
     const out = constant('BRAIN_MESH_XY', r.nodes.map(p => p.join(' ')).join(' ')) +
         constant('BRAIN_MESH_E', r.edges.map(e => e.join(' ')).join(' ')) +
-        constant('BRAIN_MESH_D', r.depth.join(''));
+        constant('BRAIN_MESH_D', r.depth.join('')) +
+        constant('BRAIN_MESH_Z', r.z.join(' '));
     console.error(`${r.nodes.length} nodes / ${r.edges.length} edges`);
     if (process.argv.includes('--write')) {
         const src = fs.readFileSync(TARGET, 'utf8');
-        const re = /    const BRAIN_MESH_XY =[\s\S]*?    const BRAIN_MESH_D =[\s\S]*?;\n/;
+        const re = /    const BRAIN_MESH_XY =[\s\S]*?    const BRAIN_MESH_Z =[\s\S]*?;\n/;
         if (!re.test(src)) throw new Error('BRAIN_MESH_* not found in js/neural-bg.js');
         fs.writeFileSync(TARGET, src.replace(re, () => out));
     } else {

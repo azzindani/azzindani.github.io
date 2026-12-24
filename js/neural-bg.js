@@ -202,6 +202,16 @@ function createEngine(ENV) {
         // aimless drifting; holding then breaking late is what makes each
         // split feel like a deliberate event.
         PHASE_HOLD: 0.55,
+        // A 3D figure arrives turned by TURN radians about its own upright axis
+        // and comes round to rest as its stage settles; leaving, it turns on
+        // the other way. Slower than PHASE_EASE, or the figure has finished
+        // turning before there is enough of it assembled to see. At rest the
+        // angle is exactly 0 and nothing moves.
+        TURN: 0.75,
+        TURN_EASE: 0.052,
+        // How far into a stage's own scroll range the figure is square on. Under
+        // the ~0.38 a phone's tall stage rests at, and the 0.5 a desktop's does.
+        TURN_REST: 0.36,
         // Neurons shrink as they gather into a figure — at full size the
         // somata and dendrites blur the silhouette into a smudge.
         FORM_SCALE: 0.3,
@@ -287,6 +297,9 @@ function createEngine(ENV) {
         JUNCTION_WIDTH_BACK: 0.22,
         JUNCTION_ALPHA_BACK: 0.25,
         JUNCTION_CELL_BACK: 0.45,
+        // Formation amounts over which a cell unfolds its patch of the mesh.
+        UNFOLD_FROM: 0.04,
+        UNFOLD_TO: 0.86,
         // A junction figure HOLDS STILL once it has formed. It used to float —
         // a travelling wave across the mesh plus an orbit per cell — and the
         // owner read that as slop: a wireframe is a drawing of a solid object,
@@ -548,6 +561,25 @@ function createEngine(ENV) {
         '065676600008787888888855505500000000065666676077770000000506666500065500007777666665600000008' +
         '888000666666656000006767766660067555000776000666666660008878000667777777766666688866666666000' +
         '0886770000070087770008880077066770057000';
+    const HEAD_MESH_Z =
+        '21 27 22 24 28 27 24 2 23 24 23 20 19 18 18 18 19 18 16 26 22 -15 9 7 5 1 11 9 10 6 4 -2 6 ' +
+        '1 -18 -6 8 18 17 15 11 14 12 5 25 26 0 13 17 16 -1 25 9 5 -8 19 11 4 -27 17 19 7 7 3 15 14 ' +
+        '14 9 -2 13 -3 -9 18 15 12 18 7 9 7 21 11 14 16 13 16 16 16 16 11 11 11 10 10 -29 24 9 9 19 ' +
+        '15 19 10 6 15 0 5 8 8 20 19 17 2 -6 12 0 16 20 -11 -3 1 6 10 12 21 -11 -4 25 14 -26 15 13 0 ' +
+        '19 -29 11 22 -10 -15 -20 -16 -14 4 23 11 -11 5 7 8 -12 7 -3 -8 24 11 9 10 11 -7 10 9 8 6 4 ' +
+        '-21 3 21 13 18 18 23 -6 -1 9 -21 11 20 14 2 -21 14 14 13 13 10 9 9 8 7 -6 19 15 12 9 -10 19 ' +
+        '8 26 23 25 18 15 16 12 2 10 4 4 7 0 11 15 -2 2 1 -13 -5 -20 4 17 21 17 23 14 12 9 6 3 -3 ' +
+        '-20 0 3 6 9 11 13 -28 16 21 23 23 22 16 24 23 12 15 17 2 2 27 30 25 30 26 27 29 30 24 29 28 ' +
+        '31 31 30 20 30 29 31 27 23 21 24 24 21 22 22 28 29 34 25 27 27 30 28 33 34 33 27 26 24 17 ' +
+        '25 24 23 21 35 26 31 32 32 34 32 34 32 22 23 23 24 22 22 21 27 21 20 19 18 20 20 20 20 21 ' +
+        '22 22 22 25 19 21 22 23 24 24 25 28 26 34 34 34 22 29 29 29 29 31 24 32 24 28 31 31 30 27 ' +
+        '25 24 25 30 32 26 25 24 24 24 30 27 18 23 28 22 18 26 22 30 19 24 25 31 29 28 22 28 15 18 ' +
+        '18 26 24 24 32 25 27 28 29 30 27 29 24 26 23 21 20 18 17 24 26 17 24 21 21 22 21 20 22 23 ' +
+        '23 25 28 25 24 24 21 25 24 20 26 26 18 23 25 22 28 26 28 19 25 23 22 25 26 25 23 26 25 28 ' +
+        '27 29 26 29 31 32 33 31 28 30 29 27 25 24 23 21 25 27 28 26 27 24 26 25 23 23 23 30 31 20 ' +
+        '25 28 29 28 26 23 -31 -26 -20 -12 -4 5 13 15 21 24 25 24 -30 -24 -16 -8 1 9 9 14 18 19 -27 ' +
+        '-20 -12 -4 3 -17 -10 -35 -34 16 18 22 17 19 23 23 23 -34 -33 22 21 -32 -31 5 10 14 19 18 ' +
+        '-28 -25 -23 -3 -20 -6 -35 -35';
 
     // ── Brain mesh (stage 1) ──
     //
@@ -720,6 +752,23 @@ function createEngine(ENV) {
         '44444444454544544445444443344444444444444444444344444444444444444334444443343434444334434434' +
         '34433443444344444344443343333433333334433344433433333334433333334333334443333333333333333333' +
         '333233322233323322222222222221112111111111111111111111111111111';
+    const BRAIN_MESH_Z =
+        '39 40 38 39 38 39 39 39 39 40 39 38 38 38 39 37 39 37 38 37 38 39 37 37 38 36 37 38 39 38 ' +
+        '36 36 37 36 36 37 36 36 36 34 36 35 33 33 35 34 34 36 36 37 37 37 35 35 34 36 36 34 35 35 ' +
+        '34 34 34 34 33 33 33 35 33 35 33 32 31 32 33 30 31 33 31 32 31 33 32 33 31 30 33 32 31 31 ' +
+        '31 28 32 31 33 32 31 33 29 31 30 31 29 30 29 31 30 31 28 29 26 32 31 31 29 30 30 31 28 28 ' +
+        '27 28 28 30 30 29 32 29 26 30 27 29 26 29 29 31 31 26 28 29 28 28 29 28 26 28 28 29 28 26 ' +
+        '28 26 25 29 27 26 24 25 23 27 27 28 26 25 25 24 23 28 29 28 26 26 32 27 27 25 24 25 26 26 ' +
+        '25 23 21 24 27 26 25 24 26 26 23 26 25 21 23 24 23 23 23 23 23 22 22 22 24 23 23 24 25 20 ' +
+        '24 21 24 21 25 23 23 25 24 20 21 22 22 18 20 17 23 19 23 22 21 22 21 20 20 23 23 24 19 11 ' +
+        '19 18 19 20 18 20 19 18 18 17 18 19 16 18 19 21 18 20 18 19 18 17 17 17 16 15 18 19 18 15 ' +
+        '19 15 17 19 17 20 16 21 20 20 17 17 17 16 16 18 17 14 18 18 17 17 17 15 16 15 15 16 18 17 ' +
+        '17 15 14 17 12 14 12 14 15 13 16 13 19 15 12 13 14 14 13 12 14 17 14 14 16 13 11 9 9 11 13 ' +
+        '14 14 12 14 13 12 9 13 12 13 12 10 12 12 11 13 13 13 10 8 11 11 11 11 13 9 10 10 10 11 8 15 ' +
+        '10 12 12 7 8 7 12 8 9 8 8 11 10 8 10 8 9 11 8 6 8 8 11 7 7 8 8 8 10 9 6 6 6 10 5 15 11 6 7 ' +
+        '7 6 8 6 4 4 4 8 6 5 4 4 5 4 4 5 5 7 5 4 5 4 4 5 5 2 2 3 3 5 5 3 3 3 3 2 2 3 2 2 0 -2 -2 0 ' +
+        '-1 -4 -2 -3 -6 -2 -5 -3 -3 -5 -5 -6 -3 -2 -6 -4 -2 -5 -7 -5 -5 -5 -7 -4 -5 -10 -8 -7 -7 -9 ' +
+        '-9 -8 -7 -9 -12 -12 -10 -9 -10 -12 -15 -12 -13 -14 -15 -18 -17 -18 -21 -25 -19 -21 -21 -25';
 
     // Parse the flat strings once and cache. Nodes keep their index: the edge
     // list refers to them, and so does formIdx once a neuron is assigned.
@@ -908,10 +957,30 @@ function createEngine(ENV) {
         '888800000000008089999999090908090999999999999090909090999999999909090909999999999999999090809' +
         '000000000000000000008000090090908000000000089099999880000000080098990000809989809000000999900' +
         '8099990080800008000000888800808888088888888';
+    const ARM_MESH_Z =
+        '-8 0 3 3 -3 -11 -22 -31 -39 -43 -42 -37 -28 -18 -7 0 4 3 -2 -10 -21 -31 -38 -42 -41 -36 -27 ' +
+        '-17 -9 -3 0 -1 -5 -12 -20 -29 -35 -38 -37 -33 -26 -18 -10 -4 -2 -2 -6 -12 -19 -26 -32 -35 ' +
+        '-34 -30 -24 -17 -7 -3 -1 -1 -4 -9 -16 -22 -26 -29 -28 -25 -20 -14 -6 0 3 2 -2 -8 -16 -23 ' +
+        '-29 -32 -31 -27 -21 -13 -5 1 4 3 -1 -7 -15 -22 -28 -31 -30 -26 -20 -12 -9 -7 -5 -6 -7 -10 ' +
+        '-14 -18 -20 -22 -22 -20 -17 -13 -14 -24 -21 -21 -21 -22 -23 -24 -25 -26 -26 -26 -25 -24 -23 ' +
+        '-22 -19 -18 -19 -20 -21 -22 -23 -24 -24 -24 -23 -22 -21 -20 -15 -14 -15 -17 -20 -23 -26 -28 ' +
+        '-28 -28 -26 -23 -20 -17 -4 -4 -4 -6 -9 -12 -15 -17 -18 -17 -15 -12 -9 -6 6 7 7 5 2 -1 -4 -6 ' +
+        '-7 -6 -4 -1 2 4 3 3 3 2 1 0 -2 -2 -3 -2 -2 0 1 2 5 5 5 4 3 2 0 0 -1 0 0 2 3 4 2 -5 -2 1 0 ' +
+        '-7 -10 -13 -16 -15 -9 -1 2 6 5 -2 -6 -9 -12 -12 -4 4 7 10 9 2 -1 -4 -7 -6 1 8 11 14 13 6 3 ' +
+        '1 -2 -2 5 10 13 15 15 9 6 3 1 1 7 -1 1 1 1 0 -1 -2 -3 -3 -3 -2 -1 0 3 3 3 2 1 0 -1 -1 -1 0 ' +
+        '1 2 6 6 6 3 1 -2 -4 -4 -4 -1 1 4 15 15 14 12 9 7 5 4 5 7 10 13 23 24 23 21 18 15 14 13 14 ' +
+        '16 19 21 21 21 20 19 18 17 16 16 16 17 18 20 23 23 22 21 20 19 18 18 18 19 21 22 20 19 19 ' +
+        '17 14 8 5 5 8 11 17 24 24 21 19 13 11 11 14 16 22 30 30 27 25 20 18 18 20 22 28 35 35 33 32 ' +
+        '27 25 25 27 29 33 24 25 26 25 24 23 22 22 23 24 25 27 28 27 26 25 24 24 25 26 27 29 30 28 ' +
+        '26 24 22 22 23 25 28 36 36 35 33 31 29 29 30 32 34 42 43 42 40 37 36 35 37 39 41 41 41 40 ' +
+        '39 38 38 37 38 39 40 43 43 42 41 40 40 39 40 41 42 41 35 37 37 35 33 30 28 28 30 32 35 37 ' +
+        '37 35 33 30 28 28 30 32 36 38 39 37 33 29 27 27 29 32 36 38 39 37 33 29 27 27 29 32 41 31 ' +
+        '25 34 41 32 25 34 33 36 39 38 33 35 39 38 33 35 36 36 33 34 35 29 33 31 26 28 32 31 26 28 ' +
+        '33 32 29 30 31';
 
     const GRAPH_FIGURES = {
         brainGraph: {
-            raw: [[BRAIN_MESH_XY, BRAIN_MESH_E, BRAIN_MESH_D]],
+            raw: [[BRAIN_MESH_XY, BRAIN_MESH_E, BRAIN_MESH_D, BRAIN_MESH_Z]],
             kind: 'bio',
             fitW: 'BRAIN_FIT_W', fitH: 'BRAIN_FIT_H', scale: 0.75,
             junctions: true,
@@ -925,7 +994,7 @@ function createEngine(ENV) {
         },
         armGraph: {
             kind: 'ai',
-            raw: [[ARM_MESH_XY, ARM_MESH_E, ARM_MESH_D]],
+            raw: [[ARM_MESH_XY, ARM_MESH_E, ARM_MESH_D, ARM_MESH_Z]],
             fitW: 'ARM_FIT_W', fitH: 'ARM_FIT_H',
             // A junction figure, as the face is: the mesh is the figure, cells
             // take an even spread of its junctions, and the rest is wire drawn
@@ -953,7 +1022,7 @@ function createEngine(ENV) {
         },
         headGraph: {
             kind: 'bio',
-            raw: [[HEAD_MESH_XY, HEAD_MESH_E, HEAD_MESH_D]],
+            raw: [[HEAD_MESH_XY, HEAD_MESH_E, HEAD_MESH_D, HEAD_MESH_Z]],
             fitW: 'HEAD_GRAPH_FIT_W', fitH: 'HEAD_GRAPH_FIT_H',
             // More vertices than cells. Cells take an even spread of them and
             // the rest are bare junctions the mesh's wire runs through — see
@@ -988,9 +1057,11 @@ function createEngine(ENV) {
         const def = GRAPH_FIGURES[name];
         if (!def) return null;
         if (!def.levels) {
-            def.levels = def.raw.map(([xy, ed, dp]) => {
+            def.levels = def.raw.map(([xy, ed, dp, zs]) => {
                 const f = xy.split(' ').map(Number), nodes = [];
-                for (let i = 0; i + 1 < f.length; i += 2) nodes.push({ x: f[i], y: f[i + 1] });
+                // Optional: how near each node is to the viewer, for the turn.
+                const z = zs ? zs.split(' ').map(Number) : [];
+                for (let i = 0; i + 1 < f.length; i += 2) nodes.push({ x: f[i], y: f[i + 1], d: z[i / 2] || 0 });
                 const e = ed.split(' ').map(Number), edges = [];
                 for (let i = 0; i + 1 < e.length; i += 2) edges.push([e[i], e[i + 1]]);
                 // Optional: one depth digit per edge, 0 (back) .. 9 (front).
@@ -1058,7 +1129,7 @@ function createEngine(ENV) {
         const k = Math.min((W * fitW) / bw, (H * fitH) / bh);
         const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
         const sx = def.mirror ? -1 : 1;
-        const at = (n, s) => ({ x: sx * (n.x - cx) * k, y: (n.y - cy) * k, z: 0, g: 1, s: s || 1 });
+        const at = (n, s) => ({ x: sx * (n.x - cx) * k, y: (n.y - cy) * k, z: 0, d: (n.d || 0) * k, g: 1, s: s || 1 });
 
         // Junctions: more vertices than cells. Pick `count` of them spread as
         // evenly as possible (farthest-point sampling, deterministic), put
@@ -1289,6 +1360,7 @@ function createEngine(ENV) {
     // A figure with bare junctions (GRAPH_FIGURES.junctions): its shape entry
     // while held, and the neuron on each cell slot.
     let formJunctionShape = null, formSlotNeuron = null;
+    let turn = 0, turnCos = 1, turnSin = 0, phaseDir = 1;   // see updateTurn
     let junctionPos = null;   // per-frame scratch: every vertex's screen x, y (placeJunctions)
     let junctionOff = null;   // per-frame scratch: each cell's offset from its target
     let junctionsPlaced = false;
@@ -1363,41 +1435,30 @@ function createEngine(ENV) {
 
     function rand(min, max) { return min + Math.random() * (max - min); }
 
-    // ── Organic path helpers ──
+    // ── Straight edges only ──
     //
-    // Cell bodies, dendrites and axons in real tissue have no straight edges
-    // or hard corners, so nothing bio-side is drawn with lineTo.
+    // Nothing in the mesh is curved: wires, neurites and cell bodies are all
+    // drawn with lineTo, so a cell is cut from the same straight lines as the
+    // figure it sits on. Circles are left for what is round: a nucleus, a
+    // bouton, a signal. Straight wires also match the signals, which have
+    // always travelled in a straight line between two cells.
 
-    // Trace a closed, smooth curve through `pts` ([{x,y}, …]).
-    // Each input point becomes a quadratic control point and the midpoint of
-    // every edge becomes an on-curve anchor, which turns a wobbly polygon into
-    // a continuous lobed blob for the same number of path operations.
-    function traceSmoothClosed(pts, len) {
+    // Trace a closed polygon through `pts` ([{x,y}, …]).
+    function traceClosed(pts, len) {
         if (len < 3) return;
-        let prev = pts[len - 1];
-        let cur = pts[0];
-        ctx.moveTo((prev.x + cur.x) * 0.5, (prev.y + cur.y) * 0.5);
-        for (let i = 0; i < len; i++) {
-            cur = pts[i];
-            const next = pts[(i + 1) % len];
-            ctx.quadraticCurveTo(cur.x, cur.y, (cur.x + next.x) * 0.5, (cur.y + next.y) * 0.5);
-        }
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < len; i++) ctx.lineTo(pts[i].x, pts[i].y);
         ctx.closePath();
     }
 
-    // Trace a neurite (dendrite / axon) as a closed ribbon that tapers from
-    // `halfW` at the base to a point at the tip, following the same quadratic
-    // the stroked version used. Filling this gives a continuous taper, which a
+    // Trace a neurite (dendrite / axon) as a spike: `halfW` either side of the
+    // base, a point at the tip. Filled, that is a continuous taper, which a
     // constant-width stroke cannot express.
-    function traceTaperedNeurite(bx, by, cpx, cpy, tipX, tipY, perpX, perpY, halfW) {
+    function traceNeurite(bx, by, tipX, tipY, perpX, perpY, halfW) {
         const ox = perpX * halfW, oy = perpY * halfW;
-        // Control offset is halved so the ribbon narrows smoothly toward the tip.
-        const cox = perpX * halfW * 0.5, coy = perpY * halfW * 0.5;
         ctx.moveTo(bx + ox, by + oy);
-        ctx.quadraticCurveTo(cpx + cox, cpy + coy, tipX, tipY);
-        ctx.quadraticCurveTo(cpx - cox, cpy - coy, bx - ox, by - oy);
-        // Round the base off across the soma side rather than closing flat.
-        ctx.quadraticCurveTo(bx - ox * 0.4, by - oy * 0.4, bx + ox, by + oy);
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(bx - ox, by - oy);
         ctx.closePath();
     }
 
@@ -1486,7 +1547,6 @@ function createEngine(ENV) {
             const dend = {
                 angle: baseAngle,
                 length,
-                curve: rand(-0.5, 0.5),
                 width: rand(0.5, 0.9),
                 branches: [],
             };
@@ -1497,7 +1557,6 @@ function createEngine(ENV) {
                     fromT: rand(0.55, 0.85),
                     angleOff: rand(-Math.PI * 0.45, Math.PI * 0.45),
                     length: length * rand(0.35, 0.6),
-                    curve: rand(-0.4, 0.4),
                 });
             }
             n.dendrites.push(dend);
@@ -1507,7 +1566,6 @@ function createEngine(ENV) {
         n.axon = {
             angle: axonAngle,
             length: rand(4.5, 7) * radius,
-            curve: rand(-0.25, 0.25),
             width: rand(0.7, 1.0),
             terminalR: radius * 0.35,
             // Optional: 0–2 small terminal branches (axon arborization)
@@ -1537,7 +1595,7 @@ function createEngine(ENV) {
     //
     // Vertices are placed where they matter instead of at uniform angles: a
     // peak on every neurite, a valley in every gap between neighbours. Wide
-    // gaps get extra valley points so the spline doesn't sag across them.
+    // gaps get extra valley points so the outline doesn't cut across them.
     // Returns offsets in pixels, ready to scale — no trigonometry per frame.
     function buildSoma(n, radius, subtype, axonAngle) {
         const PEAK = subtype === 'pyramidal' ? 1.16 : 1.1;   // bulge at a root
@@ -1705,6 +1763,7 @@ function createEngine(ENV) {
         canvas.width = W * dpr;
         canvas.height = H * dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        warmShapes(250);
     }
 
     // ── Phase system ──
@@ -1817,7 +1876,9 @@ function createEngine(ENV) {
         // these edges reads the routes that belong to them.
         linkEdges.paths = linkPaths;
         linkEdges.pathsRev = linkPathsRev;
-        return { linkEdges };
+        // Bare vertices by the cell whose territory they are in: the patch of
+        // mesh that cell carries in folded and unfolds (placeJunctions).
+        return { linkEdges, home: owner.slice(nc) };
     }
 
     // SKIN: every bare vertex rides the SKIN_K cells nearest it, so the mesh
@@ -1906,7 +1967,8 @@ function createEngine(ENV) {
                 // own width and alpha, so cell-to-cell wires take their depth
                 // like the rest. An edge with no depth is the front.
                 const nc = shape.pts.length;
-                entry.junctions = shape.junctions.map(q => ({ x: q.x + dx, y: q.y + dy }));
+                entry.junctions = shape.junctions.map(q => ({ x: q.x + dx, y: q.y + dy, d: q.d }));
+                entry.axisX = dx;          // the upright axis it turns about
                 entry.jBuckets = Array.from({ length: 10 }, () => []);
                 // Each edge carries the squared length past which it counts as
                 // STRETCHED (see drawJunctionWires). Every vertex moves with
@@ -2022,7 +2084,44 @@ function createEngine(ENV) {
             const crossedUp   = lastPhase > t && phase <= t;
             if (crossedDown || crossedUp) { triggerRupture(targets); break; }
         }
+        if (phase !== lastPhase) phaseDir = phase > lastPhase ? 1 : -1;
         lastPhase = phase;
+    }
+
+    // The turn of a 3D figure about its upright axis: +TURN before its stage, 0
+    // while the stage is at rest, -TURN after it. It follows the scroll and never
+    // the clock, so a figure that is not being scrolled is still.
+    function turnTarget() {
+        const i = PHASE_STOPS.findIndex(st => st.shape === formShapeName);
+        const d = phase - i, hold = CFG.PHASE_HOLD;
+        const ramp = (v) => smoothstep(Math.max(0, Math.min(1, v)));
+        if (d < CFG.TURN_REST) return CFG.TURN * ramp((CFG.TURN_REST - d) / (CFG.TURN_REST + 0.45));
+        return -CFG.TURN * ramp((d - hold) / (1 - hold));
+    }
+
+    function updateTurn(dt, solid, fresh) {
+        if (!solid || reducedMotion) turn = 0;
+        // Picked up at the full angle on the side it is arriving from, so a jump
+        // straight to a stage turns in as a scroll to it does.
+        else if (fresh) turn = CFG.TURN * phaseDir;
+        else {
+            const to = turnTarget();
+            turn += (to - turn) * (1 - Math.pow(1 - CFG.TURN_EASE, dt));
+            // The ease never arrives; under a third of a pixel, it has.
+            if (Math.abs(to - turn) < 0.0012) turn = to;
+        }
+        turnCos = Math.cos(turn); turnSin = Math.sin(turn);
+    }
+
+    // Where a vertex of a turned figure is. Orthographic at rest, which is how
+    // the meshes were projected, with perspective only on the depth the turn
+    // ADDS, so at angle 0 this is the vertex exactly as authored.
+    const turned = { x: 0, z: 0 };
+    function turnPoint(q, axisX) {
+        const x = q.x - axisX;
+        turned.x = axisX + x * turnCos + q.d * turnSin;
+        turned.z = q.d - (q.d * turnCos - x * turnSin);
+        return turned;
     }
 
     // Ease per-neuron presence / lane offset toward the current phase targets.
@@ -2051,6 +2150,7 @@ function createEngine(ENV) {
             n.laneX    += (tx - n.laneX)    * e;
         }
 
+        let fresh = false;
         // Formation strength eases; the shape identity switches only while the
         // mesh is scattered (form ≈ 0), so a figure never snaps into another.
         formAmount += (t.form - formAmount) * e;
@@ -2060,6 +2160,7 @@ function createEngine(ENV) {
             (reducedMotion || formAmount < 0.02 || t.form > formAmount)) {
             formShapeName = t.shape;
             assignFormationTargets(formShapeName);
+            fresh = true;
         }
 
         // World-space display positions: free drift, slid by the lane offset,
@@ -2087,7 +2188,10 @@ function createEngine(ENV) {
         // that never asked for per-node sizing does not want its wires graded
         // by length either.
         formWireFine = !!(shape && shape.sizeByEdge);
-        formJunctionShape = (formEdges && shape.junctions) ? shape : null;
+        // From the moment the cells start to gather, well before the wiring
+        // switches over: each cell brings its folded patch of the mesh with it.
+        formJunctionShape = (shape && shape.junctions && formAmount > CFG.UNFOLD_FROM) ? shape : null;
+        updateTurn(dt, !!(shape && shape.junctions), fresh);
         // Per shape, not global: graph figures declare their own cell size.
         // Computed before the loop because each cell now scales off it.
         const fScale = (shape && shape.scale) || CFG.FORM_SCALE;
@@ -2131,9 +2235,10 @@ function createEngine(ENV) {
                     // physics position, hundreds of px away: at 0.99 that is
                     // a few px of creep. kj reaches exactly 1 at 0.97.
                     const kj = Math.min(1, k * 1.03);
-                    n.wx = fx + (tx - fx) * kj;
+                    const q = turnPoint(tgt, shape.axisX);
+                    n.wx = fx + (q.x + n.laneX - fx) * kj;
                     n.wy = fy + (tgt.y - fy) * kj;
-                    n.wz = fz + (tgt.z - fz) * kj;
+                    n.wz = fz + (q.z - fz) * kj;
                 } else {
                     n.wx = fx + (tx - fx) * k + Math.sin(n.pulsePhase * 0.35) * amp;
                     n.wy = fy + (tgt.y - fy) * k + Math.cos(n.pulsePhase * 0.27) * amp;
@@ -2157,6 +2262,29 @@ function createEngine(ENV) {
         }
     }
 
+    function membersOf(stop) {
+        return neurons.filter(n => (n.kind === 'ai' ? stop.ai : stop.bio) > 0.5);
+    }
+
+    // Build every figure before it is needed, one at a time with a rest between.
+    // Built on demand, each cost one long frame in the MIDDLE of the transition
+    // that first showed it: 85ms for the brain on a phone-speed CPU, the one
+    // stutter a first scroll down the page always had. A figure reached before
+    // its turn is still built on the spot, and a resize starts over.
+    let warmTimer = 0;
+    function warmShapes(delay) {
+        clearTimeout(warmTimer);
+        if (!active) return;
+        warmTimer = setTimeout(() => {
+            const next = PHASE_STOPS.find(st => st.shape
+                && !shapeCache[st.shape + ':' + membersOf(st).length]);
+            if (!next || !active) return;
+            const n = membersOf(next).length;
+            // Nothing to build for, or a shape that cannot be built: stop.
+            if (n && getShapePoints(next.shape, n)) warmShapes(90);
+        }, delay);
+    }
+
     // Hand out formation slots. Only the neurons that are actually visible in
     // this stage take part, and they are matched to targets in angular order
     // around the centre so the swarm converges without threading through
@@ -2164,6 +2292,7 @@ function createEngine(ENV) {
     function assignFormationTargets(name) {
         for (const n of neurons) n.formIdx = -1;
         focusCells = null;
+        formSlotNeuron = null;
         if (!name) return;
 
         // Take the stop that OWNS this shape, not the one nearest the current
@@ -2177,8 +2306,7 @@ function createEngine(ENV) {
         // slots, and since bio is invisible at stage 3 those nodes simply did
         // not appear. Measured: 124 cells drawn arriving downward, 112 upward.
         const stop = PHASE_STOPS.find(st => st.shape === name) || PHASE_STOPS[0];
-        const members = neurons.filter(n =>
-            (n.kind === 'ai' ? stop.ai : stop.bio) > 0.5);
+        const members = membersOf(stop);
         if (!members.length) return;
 
         const shape = getShapePoints(name, members.length);
@@ -2206,6 +2334,8 @@ function createEngine(ENV) {
             members[m].formIdx = slot;
             members[m].formGlow = slot >= 0 ? (shape.pts[slot].g || 1) : 1;
         }
+        formSlotNeuron = new Map();
+        neurons.forEach((n, i) => { if (n.formIdx >= 0) formSlotNeuron.set(n.formIdx, i); });
     }
 
     // ── Update Neurons ──
@@ -2247,11 +2377,7 @@ function createEngine(ENV) {
         // In a structured formation the wiring is the diagram's, not
         // proximity's: every node of one layer joins every node of the next.
         if (formEdges) {
-            const slot = new Map();
-            for (let i = 0; i < neurons.length; i++) {
-                if (neurons[i].formIdx >= 0) slot.set(neurons[i].formIdx, i);
-            }
-            formSlotNeuron = slot;
+            const slot = formSlotNeuron || new Map();
             // A junction figure's links carry the mesh route between their
             // two cells (junctionLinks), which signals and the lit wire follow.
             const paths = formEdges.paths;
@@ -2601,31 +2727,26 @@ function createEngine(ENV) {
         if (!reducedMotion && Math.random() < 0.7) spawnNumberBubble(idx);
     }
 
-    // Stroke the wire from a→b. Bio↔bio wires are slightly curved for an
-    // axon-like feel; ai/bridge wires are straight (PCB-trace style).
-    // Raw form takes coords directly (no proj-object alloc).
-    function drawWirePathRaw(conn, ax, ay, bx, by) {
+    // Stroke the wire from a→b. Raw form takes coords directly (no
+    // proj-object alloc).
+    function drawWirePathRaw(ax, ay, bx, by) {
         ctx.beginPath();
-        // A junction figure is a mesh of straight edges, so its cell-to-cell
-        // wires stay straight too, or they would not meet the junction wires
-        // drawn beside them.
-        if (conn.type === 'bio' && !(conn.structured && formJunctionShape)) {
-            const mx = (ax + bx) * 0.5 + (ay - by) * 0.1;
-            const my = (ay + by) * 0.5 + (bx - ax) * 0.1;
-            ctx.moveTo(ax, ay);
-            ctx.quadraticCurveTo(mx, my, bx, by);
-        } else {
-            ctx.moveTo(ax, ay);
-            ctx.lineTo(bx, by);
-        }
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
         ctx.stroke();
     }
 
-    // Screen position of every vertex of the held junction figure, once per
-    // frame, into junctionPos: cells where their neurons are drawn, bare
-    // vertices skinned to their nearest cells (junctionSkin) — the
-    // vertex's own target plus the blend of how far those cells sit from
-    // theirs. A cell slot with no neuron is NaN and draws nothing.
+    // Screen position of every vertex of a junction figure, once per frame, into
+    // junctionPos. A cell's vertex is where its neuron is drawn; a cell slot with
+    // no neuron is NaN and draws nothing.
+    //
+    // A bare vertex comes OUT of a neuron. It belongs to the cell whose territory
+    // it is in (junctionLinks), and starts folded into that cell while the cell
+    // is still out in the drift; the patch unfolds as the cell flies in and meets
+    // its neighbours' as they land. So a figure is assembled by its neurons, with
+    // nothing fading in where the figure is going to be, and comes apart the same
+    // way in reverse. Over the end of the flight a vertex eases from its one cell
+    // onto the blend of its nearest few (junctionSkin), which closes the seams.
     function placeJunctions() {
         const shape = formJunctionShape;
         if (!shape || !formSlotNeuron) return false;
@@ -2634,7 +2755,10 @@ function createEngine(ENV) {
         if (!junctionPos || junctionPos.length < n2) junctionPos = new Float32Array(n2);
         if (!junctionOff || junctionOff.length < nc * 2) junctionOff = new Float32Array(nc * 2);
         const vp = junctionPos, off = junctionOff;
-        const cx = W / 2 + formLaneX, cy = H / 2;
+        const cx = W / 2, cy = H / 2, ax = shape.axisX, D = CFG.PERSPECTIVE;
+        const ramp = (v) => smoothstep(Math.max(0, Math.min(1, v)));
+        const open = ramp((formAmount - CFG.UNFOLD_FROM) / (CFG.UNFOLD_TO - CFG.UNFOLD_FROM));
+        const knit = ramp((formAmount - 0.6) / 0.3);
         for (let c = 0; c < nc; c++) {
             const i = formSlotNeuron.get(c);
             if (i === undefined) {
@@ -2642,12 +2766,15 @@ function createEngine(ENV) {
                 off[2 * c] = off[2 * c + 1] = 0;
                 continue;
             }
+            const q = turnPoint(P[c], ax), s = D / (D + q.z);
             vp[2 * c] = projSx[i]; vp[2 * c + 1] = projSy[i];
-            off[2 * c] = projSx[i] - (P[c].x + cx);
-            off[2 * c + 1] = projSy[i] - (P[c].y + cy);
+            off[2 * c] = projSx[i] - ((q.x + formLaneX) * s + cx);
+            off[2 * c + 1] = projSy[i] - (P[c].y * s + cy);
         }
-        const sc = shape.skinCell, sw = shape.skinW;
+        const sc = shape.skinCell, sw = shape.skinW, home = shape.home;
         for (let k = 0; k < J.length; k++) {
+            const q = turnPoint(J[k], ax), s = D / (D + q.z);
+            const tx = (q.x + formLaneX) * s + cx, ty = J[k].y * s + cy;
             let ox = 0, oy = 0;
             for (let m = 0; m < SKIN_K; m++) {
                 const c = sc[SKIN_K * k + m];
@@ -2655,8 +2782,21 @@ function createEngine(ENV) {
                 ox += off[2 * c] * sw[SKIN_K * k + m];
                 oy += off[2 * c + 1] * sw[SKIN_K * k + m];
             }
-            vp[2 * (nc + k)] = J[k].x + cx + ox;
-            vp[2 * (nc + k) + 1] = J[k].y + cy + oy;
+            let x = tx + ox, y = ty + oy;
+            if (knit < 1) {
+                // Its own cell, or the nearest where the mesh leads to none.
+                let h = home[k] >= 0 ? home[k] : sc[SKIN_K * k];
+                if (vp[2 * h] !== vp[2 * h]) h = sc[SKIN_K * k];
+                const hx = vp[2 * h], hy = vp[2 * h + 1];
+                if (hx === hx) {
+                    // hx - off is where that cell will come to rest.
+                    const fx = hx + (tx - (hx - off[2 * h])) * open;
+                    const fy = hy + (ty - (hy - off[2 * h + 1])) * open;
+                    x = fx + (x - fx) * knit; y = fy + (y - fy) * knit;
+                }
+            }
+            vp[2 * (nc + k)] = x;
+            vp[2 * (nc + k) + 1] = y;
         }
         return true;
     }
@@ -2710,8 +2850,9 @@ function createEngine(ENV) {
     function drawJunctionWires() {
         const shape = formJunctionShape;
         if (!shape || !junctionsPlaced) return;
-        const t = Math.min(1, Math.max(0, (formAmount - 0.35) / 0.5));
-        const fade = t * t * (3 - 2 * t);
+        // Up to full strength early: while the patches are still folded into their
+        // neurons this is a wire growing out of a cell, not a figure fading in.
+        const fade = Math.min(1, Math.max(0, (formAmount - CFG.UNFOLD_FROM) / 0.3));
         const ai = shape.kind === 'ai';
         const alpha = Math.min(0.95, CFG.WIRE_ALPHA_FORM * formWireAlpha * fade
             * (ai ? aiPresence : bioPresence) * tissueBoost);
@@ -2813,9 +2954,8 @@ function createEngine(ENV) {
             const sax = projSx[i], say = projSy[i], sa = projS[i];
             const sbx = projSx[j], sby = projSy[j], sb = projS[j];
             // A wire wholly beyond one edge draws nothing. The pad covers the
-            // bio wire's curve (its bulge is a tenth of its span at most) and
-            // the widest stroke, active halo included.
-            const wpad = 0.1 * (Math.abs(sbx - sax) + Math.abs(sby - say)) + 8;
+            // widest stroke, active halo included.
+            const wpad = 8;
             if ((sax < -wpad && sbx < -wpad) || (sax > W + wpad && sbx > W + wpad) ||
                 (say < -wpad && sby < -wpad) || (say > H + wpad && sby > H + wpad)) continue;
             const avgScale = (sa + sb) * 0.5;
@@ -2887,7 +3027,7 @@ function createEngine(ENV) {
                 ctx.lineWidth = baseWidth + 3 * avgScale;
                 ctx.strokeStyle = rgba(glowColor, baseAlpha * 0.35);
                 if (conn.path && junctionsPlaced) strokeRoute(conn.path);
-                else drawWirePathRaw(conn, sax, say, sbx, sby);
+                else drawWirePathRaw(sax, say, sbx, sby);
                 ctx.lineWidth = baseWidth;
                 ctx.strokeStyle = conn.type === 'bridge' ? rgba(CFG.COLOR_SIGNAL_BRIDGE, baseAlpha)
                     : conn.type === 'ai' ? rgba(CFG.COLOR_AI, baseAlpha)
@@ -2895,7 +3035,7 @@ function createEngine(ENV) {
             }
             // A junction route is lit along the mesh it runs over.
             if (conn.path && junctionsPlaced) strokeRoute(conn.path);
-            else drawWirePathRaw(conn, sax, say, sbx, sby);
+            else drawWirePathRaw(sax, say, sbx, sby);
         }
 
         drawJunctionWires();
@@ -3154,59 +3294,52 @@ function createEngine(ENV) {
             for (const d of n.dendrites) {
                 const baseLen = d.length * ps * pulse * (n.formShrink ?? formShrink) * (n.formNeurite ?? 1);
                 const cosA = Math.cos(d.angle), sinA = Math.sin(d.angle);
-                // Tangent unit perpendicular for curving control point
+                // Unit perpendicular, for the width at the base
                 const perpX = -sinA, perpY = cosA;
                 const endX = sx + cosA * baseLen;
                 const endY = sy + sinA * baseLen;
-                const cpX = sx + cosA * baseLen * 0.55 + perpX * d.curve * baseLen * 0.45;
-                const cpY = sy + sinA * baseLen * 0.55 + perpY * d.curve * baseLen * 0.45;
-
                 // Real dendrites are thick at the soma and taper to a fine
                 // tip. A stroke has one width for its whole length, so at full
-                // perf the neurite is a filled ribbon instead; degraded perf
+                // perf the neurite is a filled spike instead; degraded perf
                 // falls back to the cheaper constant-width stroke.
                 if (perfLevel === 1) {
                     const halfW = Math.max(0.35, d.width * ps * 1.5);
                     ctx.fillStyle = rgba(n.color, alpha * 0.65);
                     ctx.beginPath();
-                    traceTaperedNeurite(sx, sy, cpX, cpY, endX, endY, perpX, perpY, halfW);
+                    traceNeurite(sx, sy, endX, endY, perpX, perpY, halfW);
                     ctx.fill();
                 } else {
                     ctx.strokeStyle = rgba(n.color, alpha * 0.65);
                     ctx.lineWidth = Math.max(0.4, d.width * ps);
                     ctx.beginPath();
                     ctx.moveTo(sx, sy);
-                    ctx.quadraticCurveTo(cpX, cpY, endX, endY);
+                    ctx.lineTo(endX, endY);
                     ctx.stroke();
                 }
 
                 // Sub-branches — skip when degraded.
                 if (perfLevel < 1) continue;
                 for (const b of d.branches) {
-                    // Quadratic-bezier point at parameter t
-                    const t = b.fromT, mt = 1 - t;
-                    const bx = mt * mt * sx + 2 * mt * t * cpX + t * t * endX;
-                    const by = mt * mt * sy + 2 * mt * t * cpY + t * t * endY;
+                    const bx = sx + (endX - sx) * b.fromT;
+                    const by = sy + (endY - sy) * b.fromT;
                     const childAngle = d.angle + b.angleOff;
                     const cLen = b.length * ps * pulse * (n.formShrink ?? formShrink) * (n.formNeurite ?? 1);
                     const childCosA = Math.cos(childAngle), childSinA = Math.sin(childAngle);
                     const childPerpX = -childSinA, childPerpY = childCosA;
                     const cEndX = bx + childCosA * cLen;
                     const cEndY = by + childSinA * cLen;
-                    const cCpX = bx + childCosA * cLen * 0.55 + childPerpX * b.curve * cLen * 0.5;
-                    const cCpY = by + childSinA * cLen * 0.55 + childPerpY * b.curve * cLen * 0.5;
                     // Branches taper too, and start narrower than their parent
                     // so the fork reads as a smooth split rather than a joint.
                     const cHalfW = Math.max(0.25, d.width * ps * 0.95);
                     ctx.fillStyle = rgba(n.color, alpha * 0.55);
                     ctx.beginPath();
-                    traceTaperedNeurite(bx, by, cCpX, cCpY, cEndX, cEndY, childPerpX, childPerpY, cHalfW);
+                    traceNeurite(bx, by, cEndX, cEndY, childPerpX, childPerpY, cHalfW);
                     ctx.fill();
                 }
             }
         }
 
-        // ── Axon (single long curved line + terminal bulb) ──
+        // ── Axon (single long line + terminal bulb) ──
         // A junction figure fades its axons out as it forms (n.formAxon): an
         // axon runs off in whatever direction it was dealt, so on a mesh its
         // terminal bulbs landed between the wires as loose dots — the "slop"
@@ -3219,9 +3352,6 @@ function createEngine(ENV) {
             const perpX = -sinA, perpY = cosA;
             const endX = sx + cosA * len;
             const endY = sy + sinA * len;
-            const cpX = sx + cosA * len * 0.5 + perpX * a.curve * len * 0.4;
-            const cpY = sy + sinA * len * 0.5 + perpY * a.curve * len * 0.4;
-
             // The axon keeps a near-constant calibre for most of its length,
             // so it tapers far less than a dendrite — hence the tip is pulled
             // back to a stub width rather than a point.
@@ -3231,14 +3361,14 @@ function createEngine(ENV) {
                 const stubY = endY - sinA * len * 0.06;
                 ctx.fillStyle = rgba(n.color, axonA * 0.55);
                 ctx.beginPath();
-                traceTaperedNeurite(sx, sy, cpX, cpY, stubX, stubY, perpX, perpY, halfW);
+                traceNeurite(sx, sy, stubX, stubY, perpX, perpY, halfW);
                 ctx.fill();
             } else {
                 ctx.strokeStyle = rgba(n.color, axonA * 0.55);
                 ctx.lineWidth = Math.max(0.5, a.width * ps);
                 ctx.beginPath();
                 ctx.moveTo(sx, sy);
-                ctx.quadraticCurveTo(cpX, cpY, endX, endY);
+                ctx.lineTo(endX, endY);
                 ctx.stroke();
             }
 
@@ -3259,13 +3389,9 @@ function createEngine(ENV) {
                     const tlen = len * 0.18;
                     const tx = endX + Math.cos(ta) * tlen;
                     const ty = endY + Math.sin(ta) * tlen;
-                    // Curved, not straight: the terminal arborises away from
-                    // the axon's own heading rather than kinking off it.
-                    const tCpX = endX + cosA * tlen * 0.5;
-                    const tCpY = endY + sinA * tlen * 0.5;
                     ctx.beginPath();
                     ctx.moveTo(endX, endY);
-                    ctx.quadraticCurveTo(tCpX, tCpY, tx, ty);
+                    ctx.lineTo(tx, ty);
                     ctx.stroke();
                     ctx.beginPath();
                     ctx.arc(tx, ty, bulbR * 0.6, 0, Math.PI * 2);
@@ -3299,7 +3425,7 @@ function createEngine(ENV) {
                 p.y = sy + v.dy * k;
             }
             ctx.beginPath();
-            traceSmoothClosed(somaScratch, count);
+            traceClosed(somaScratch, count);
             // Gradient on degraded perf becomes a flat fill — visually similar
             // at this scale, far cheaper.
             if (perfLevel === 1) {
@@ -3556,7 +3682,7 @@ function createEngine(ENV) {
             const next = !!on;
             if (next === active) return;
             active = next;
-            if (active) { lastTime = 0; resetPacing(performance.now()); warmupFrames = 90; schedule(); }
+            if (active) { lastTime = 0; resetPacing(performance.now()); warmupFrames = 90; schedule(); warmShapes(250); }
             else render(performance.now());
         },
         setPaused(p) {
