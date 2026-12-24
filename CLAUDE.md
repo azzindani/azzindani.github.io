@@ -1656,19 +1656,27 @@ phone's width), and on a stacked layout — where every lane is 0 and the kick's
 direction used to be a coin flip per cell, a shake rather than a tear — the two
 kinds part from each other instead.
 
-**The target is a STEADY 60, not the most a screen can show.** The owner asked
-for it in place of 120: "of frame drops, just to hit 60 fps". `paceSkip` /
-`paceVerdict` in `animate` draw on every k-th vsync, and k starts at the one that
-shows 60 (`PACE_FPS`): 2 on a 120Hz screen, 4 on 240Hz. The rest of each frame is
-headroom, so a 14ms frame that would have been late at 120 is invisible.
+**The target is 90 or better, held evenly** (`PACE_FPS`). It was 60 for one
+commit ("of frame drops, just to hit 60 fps"), then the owner asked to "aim
+higher 90fps". A frame can only change on a refresh, so the screen decides what
+that means: 60 on 60Hz, 90 on 90Hz, 120 on 120Hz, every other refresh on 240Hz.
+Nothing can show an even 90 on a 120Hz screen. `paceSkip` / `paceVerdict` in
+`animate` draw on every k-th vsync.
 
-- **A 90Hz screen stays at 90**, because it cannot show an even 60; 75, 144 and
-  165Hz likewise get the nearest even rate above 60. A unit test holds this.
-- **k steps up only after three bad windows running** (~1.2s, more than a third
-  of frames late). It used to take one, so a hiccup in a transition halved the
-  rate for the three seconds after it: the frame drop it was there to prevent.
+- **k steps up only after three bad windows running** (more than a third of
+  frames late), and lands on the next even rate: 120 -> 60. It used to take one
+  window, so a hiccup in a transition halved the rate for the three seconds after.
+- **A try at the faster rate that fails within ten seconds doubles the wait**
+  before the next, up to 24s, or a device on its limit swings between the two.
 - Every update takes `dt` from frames actually drawn, so pacing changes the
-  sampling, never the speed.
+  sampling, never the speed. Unit tests run all of this on simulated screens.
+
+**Never empty an array with `length = 0` in the painter.** It throws the storage
+away, and `beginPath` did it to three arrays for thousands of paths a frame: the
+largest single cost in the engine, and most of its garbage. They are typed arrays
+with a count now, and a neurite's direction is worked out once (`aim`). Engine
+time at 4x CPU, 390x844, one run each: median 5.1ms -> 3.3, p99 13.5 -> 8.9,
+frames over 11.1ms (90fps) 2.0% -> 0.4%, over 8.3ms (120fps) 7.1% -> 1.4%.
 
 **What still dropped frames was one-off work, not drawing.** Timed step by step
 through a scroll at 4x CPU, 390x844 (four runs before, two after): worst frame

@@ -58,20 +58,19 @@ describe('frame pacing', () => {
         }
         return drawn / 20;
     };
-    it('holds 60 on 60, 120 and 240Hz screens', () => {
-        for (const hz of [60, 120, 240]) {
-            expect(drawnPerSecond(hz, 3)).toBeGreaterThan(57);
-            expect(drawnPerSecond(hz, 3)).toBeLessThan(63);
+    it('aims for 90 or better, at an even share of the refresh rate', () => {
+        for (const [hz, fps] of [[60, 60], [75, 75], [90, 90], [120, 120], [144, 144], [240, 120]]) {
+            expect(drawnPerSecond(hz, 3)).toBeGreaterThan(fps * 0.95);
+            expect(drawnPerSecond(hz, 3)).toBeLessThan(fps * 1.05);
         }
     });
-    it('never falls below 60 on a screen that cannot show an even 60', () => {
-        for (const hz of [75, 90, 144, 165]) expect(drawnPerSecond(hz, 3)).toBeGreaterThan(60);
-    });
-    it('spends a fast screen\'s spare time on slow frames, not on more of them', () => {
-        expect(drawnPerSecond(120, 14)).toBeGreaterThan(57);
+    it('falls to an even 60 on a 120Hz screen that cannot hold 120', () => {
+        expect(drawnPerSecond(120, 10)).toBeGreaterThan(57);
+        expect(drawnPerSecond(120, 10)).toBeLessThan(63);
     });
     it('a short hiccup does not halve the rate after it', () => {
         expect(drawnPerSecond(60, 3, 25)).toBeGreaterThan(57);
+        expect(drawnPerSecond(120, 3, 14)).toBeGreaterThan(114);
     });
     it('settles on an even 30 only where 60 cannot be held', () => {
         const fps = drawnPerSecond(60, 20);

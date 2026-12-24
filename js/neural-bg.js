@@ -246,7 +246,13 @@ function createGLPainter(canvas) {
     }
 
     // The current path: points in pts, a start index per subpath, circles apart.
-    let pts = [], subs = [], arcs = [], closed = false;
+    // Fixed buffers with a count each. They were plain arrays emptied by setting
+    // their length to 0, which throws the storage away: for thousands of paths
+    // a frame that was the largest single cost here, and most of the garbage.
+    let pts = new Float64Array(16384), nPts = 0;
+    let subs = new Int32Array(4096), nSubs = 0;
+    let arcs = new Float64Array(6144), nArcs = 0, closed = false;
+    const grown = (a) => { const b = new a.constructor(a.length * 2); b.set(a); return b; };
     // One gradient at a time is all the engine ever holds.
     const grad = {
         x: 0, y: 0, r: 1, c0: 0, c1: 0,
@@ -263,22 +269,32 @@ function createGLPainter(canvas) {
         lineCap: 'round', textAlign: 'center', textBaseline: 'middle',
         setTransform(scale) { if (scale !== ratio) { ratio = scale; texture = null; } },
         clearRect() { count = 0; },
-        beginPath() { pts.length = subs.length = arcs.length = 0; closed = false; },
-        moveTo(x, y) { subs.push(pts.length); pts.push(x, y); },
-        lineTo(x, y) { pts.push(x, y); },
+        beginPath() { nPts = nSubs = nArcs = 0; closed = false; },
+        moveTo(x, y) {
+            if (nSubs === subs.length) subs = grown(subs);
+            subs[nSubs++] = nPts;
+            painter.lineTo(x, y);
+        },
+        lineTo(x, y) {
+            if (nPts + 2 > pts.length) pts = grown(pts);
+            pts[nPts++] = x; pts[nPts++] = y;
+        },
         closePath() { closed = true; },
-        arc(x, y, r) { arcs.push(x, y, r); },
+        arc(x, y, r) {
+            if (nArcs + 3 > arcs.length) arcs = grown(arcs);
+            arcs[nArcs++] = x; arcs[nArcs++] = y; arcs[nArcs++] = r;
+        },
         createRadialGradient(x, y, r0, x1, y1, r) {
             grad.x = x; grad.y = y; grad.r = r;
             return grad;
         },
         stroke() {
             const c = painter.strokeStyle, hw = painter.lineWidth / 2;
-            for (let i = 0; i < arcs.length; i += 3) {
+            for (let i = 0; i < nArcs; i += 3) {
                 put(arcs[i], arcs[i + 1], 0, 0, arcs[i + 2], hw, 0, 2, c, c);
             }
-            for (let s = 0; s < subs.length; s++) {
-                const from = subs[s], to = s + 1 < subs.length ? subs[s + 1] : pts.length;
+            for (let s = 0; s < nSubs; s++) {
+                const from = subs[s], to = s + 1 < nSubs ? subs[s + 1] : nPts;
                 const last = to - 4;
                 for (let i = from; i <= last; i += 2) {
                     // Round where the line ends, flat where it carries on: two
@@ -292,11 +308,11 @@ function createGLPainter(canvas) {
         fill() {
             const g = painter.fillStyle === grad;
             const c0 = g ? grad.c0 : painter.fillStyle, c1 = g ? grad.c1 : c0;
-            for (let i = 0; i < arcs.length; i += 3) {
+            for (let i = 0; i < nArcs; i += 3) {
                 put(arcs[i], arcs[i + 1], 0, 0, arcs[i + 2], 0, 0, 1, c0, c1);
             }
-            for (let s = 0; s < subs.length; s++) {
-                const from = subs[s], n = (s + 1 < subs.length ? subs[s + 1] : pts.length) - from;
+            for (let s = 0; s < nSubs; s++) {
+                const from = subs[s], n = (s + 1 < nSubs ? subs[s + 1] : nPts) - from;
                 if (n === 6) {
                     // A neurite: a spike from its base to a point.
                     const ax = pts[from], ay = pts[from + 1], bx = pts[from + 4], by = pts[from + 5];
@@ -1940,6 +1956,13 @@ function createEngine(ENV) {
         // cell whose reach is entirely off-screen — and only then, so the cut
         // is invisible.
         let dend = 0;
+        // A neurite never turns, so its direction is worked out once, here.
+        const aim = (o, angle) => { o.cos = Math.cos(angle); o.sin = Math.sin(angle); };
+        aim(n.axon, n.axon.angle);
+        for (const d of n.dendrites) {
+            aim(d, d.angle);
+            for (const b of d.branches) aim(b, d.angle + b.angleOff);
+        }
         for (const d of n.dendrites) dend = Math.max(dend, d.length * 1.5);
         n.reach = Math.max(n.axon.length * 1.25 + n.axon.terminalR, dend, radius * 3.2);
         return n;
@@ -3764,9 +3787,13 @@ function createEngine(ENV) {
     }
 
     // ── AI neuron drawing — hexagons & nested hexagons ──
+    // Corners of the body and of the smaller hexagon inside it, turned 30 degrees.
+    const hexagon = (r, at) => Array.from({ length: 12 }, (_, k) =>
+        (k % 2 ? Math.sin : Math.cos)(at + (k >> 1) * Math.PI / 3) * r);
+    const HEX = hexagon(1, 0), HEX_IN = hexagon(0.55, Math.PI / 6);
     function drawAINeuron(n, sx, sy, ps, r, alpha) {
         const sides = 6;
-        const rot = n.rotation;
+        const rc = Math.cos(n.rotation), rs = Math.sin(n.rotation);
 
         // Outer glow halo (skipped on degraded perf — biggest fill area).
         if (perfLevel === 1) {
@@ -3782,9 +3809,8 @@ function createEngine(ENV) {
         // Filled hexagon body
         ctx.beginPath();
         for (let i = 0; i < sides; i++) {
-            const a = rot + (i / sides) * Math.PI * 2;
-            const x = sx + Math.cos(a) * r;
-            const y = sy + Math.sin(a) * r;
+            const x = sx + (rc * HEX[2 * i] - rs * HEX[2 * i + 1]) * r;
+            const y = sy + (rs * HEX[2 * i] + rc * HEX[2 * i + 1]) * r;
             i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
         }
         ctx.closePath();
@@ -3800,9 +3826,8 @@ function createEngine(ENV) {
             // Inner hex (smaller, rotated 30°) for "layer node" look
             ctx.beginPath();
             for (let i = 0; i < sides; i++) {
-                const a = rot + Math.PI / sides + (i / sides) * Math.PI * 2;
-                const x = sx + Math.cos(a) * r * 0.55;
-                const y = sy + Math.sin(a) * r * 0.55;
+                const x = sx + (rc * HEX_IN[2 * i] - rs * HEX_IN[2 * i + 1]) * r;
+                const y = sy + (rs * HEX_IN[2 * i] + rc * HEX_IN[2 * i + 1]) * r;
                 i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
             }
             ctx.closePath();
@@ -3835,7 +3860,7 @@ function createEngine(ENV) {
         if (n.dendrites && (n.formNeurite ?? 1) > 0.06) {
             for (const d of n.dendrites) {
                 const baseLen = d.length * ps * pulse * (n.formShrink ?? formShrink) * (n.formNeurite ?? 1);
-                const cosA = Math.cos(d.angle), sinA = Math.sin(d.angle);
+                const cosA = d.cos, sinA = d.sin;
                 // Unit perpendicular, for the width at the base
                 const perpX = -sinA, perpY = cosA;
                 const endX = sx + cosA * baseLen;
@@ -3864,9 +3889,8 @@ function createEngine(ENV) {
                 for (const b of d.branches) {
                     const bx = sx + (endX - sx) * b.fromT;
                     const by = sy + (endY - sy) * b.fromT;
-                    const childAngle = d.angle + b.angleOff;
                     const cLen = b.length * ps * pulse * (n.formShrink ?? formShrink) * (n.formNeurite ?? 1);
-                    const childCosA = Math.cos(childAngle), childSinA = Math.sin(childAngle);
+                    const childCosA = b.cos, childSinA = b.sin;
                     const childPerpX = -childSinA, childPerpY = childCosA;
                     const cEndX = bx + childCosA * cLen;
                     const cEndY = by + childSinA * cLen;
@@ -3890,7 +3914,7 @@ function createEngine(ENV) {
         if (n.axon && (n.formNeurite ?? 1) > 0.06 && axonA > 0.01) {
             const a = n.axon;
             const len = a.length * ps * pulse * (n.formShrink ?? formShrink) * (n.formNeurite ?? 1);
-            const cosA = Math.cos(a.angle), sinA = Math.sin(a.angle);
+            const cosA = a.cos, sinA = a.sin;
             const perpX = -sinA, perpY = cosA;
             const endX = sx + cosA * len;
             const endY = sy + sinA * len;
@@ -4063,18 +4087,19 @@ function createEngine(ENV) {
     // frame rate itself had improved. The same happens on a 60Hz screen that
     // can hold 45fps but not 60.
     //
-    // So the engine draws on every k-th vsync. THE TARGET IS A STEADY 60, not the
-    // most the screen can show: the owner asked for no dropped frames over 120fps.
-    // A 120Hz screen starts at k=2, a 240Hz one at 4, and what is left of each
-    // frame is headroom, which is what keeps a slow one from showing. A 90Hz
-    // screen cannot show an even 60, so it stays at 90 rather than fall to 45.
+    // So the engine draws on every k-th vsync. THE TARGET IS 90 OR BETTER, held
+    // evenly. A frame can only change on a refresh, so what that means depends on
+    // the screen: 60 on 60Hz, 90 on 90Hz, 120 on 120Hz, every other refresh (120)
+    // on 240Hz. A device that cannot hold it falls to the next even rate, which
+    // on a 120Hz screen is 60.
     //
     // k goes up only when a device really cannot hold that: more than a third of
     // the frames late in PACE_PATIENCE windows running, ~1.2s. One bad window used
     // to be enough, so a single hiccup in a transition halved the rate for the
     // next three seconds, which is the frame drop it was meant to prevent. After a
-    // clean run it tries one step back, waiting twice as long before the next try
-    // each time that fails, so a device on its limit does not oscillate.
+    // clean run it tries one step back. Each try that fails within ten seconds
+    // doubles the wait before the next, up to 24s, so a device on its limit stays
+    // at the lower rate instead of swinging between the two.
     //
     // Motion is unaffected: every update takes dt from the frames actually
     // drawn, so a skipped vsync changes the sampling, never the speed.
@@ -4086,11 +4111,11 @@ function createEngine(ENV) {
     let paceBase = 1;            // the k that shows PACE_FPS on this screen
     let paceBad = 0;
     let paceDrawn = 0, paceLate = 0, paceClean = 0;
-    let paceRetryAt = 0, paceBackoff = 1;
+    let paceRetryAt = 0, paceBackoff = 1, paceTriedAt = -1e9;
     const PACE_WINDOW = 24;      // drawn frames per verdict
     const PACE_LATE_SHARE = 0.34; // late share that counts as a bad window
     const PACE_PATIENCE = 3;     // bad windows running that step k up
-    const PACE_FPS = 60;
+    const PACE_FPS = 90;
     const PACE_MAX_MS = 34;      // never pace below ~30fps
     function resetPacing(now) {
         lastRaf = 0;
@@ -4128,14 +4153,13 @@ function createEngine(ENV) {
         paceDrawn = paceLate = 0;
         paceBad = lateShare > PACE_LATE_SHARE ? paceBad + 1 : 0;
         if (paceBad >= PACE_PATIENCE && (paceK + 1) * vsync <= PACE_MAX_MS) {
-            // A step down that failed straight away doubles the next wait.
-            if (paceClean === 0 && paceK > paceBase) paceBackoff = Math.min(paceBackoff * 2, 16);
+            paceBackoff = now - paceTriedAt < 10000 ? Math.min(paceBackoff * 2, 16) : 1;
             paceK++;
             paceClean = paceBad = 0;
             paceRetryAt = now + 1500 * paceBackoff;
         } else if (lateShare < 0.05) {
             paceClean++;
-            if (paceK > paceBase && now > paceRetryAt) { paceK--; paceClean = 0; }
+            if (paceK > paceBase && now > paceRetryAt) { paceK--; paceClean = 0; paceTriedAt = now; }
         } else {
             paceClean = 0;
         }
