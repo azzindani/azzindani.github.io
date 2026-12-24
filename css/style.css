@@ -3978,9 +3978,10 @@ body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: no
     .lp-latest { gap: 16px 20px; }
     /* A phone keeps the names: six lines of copy are most of a screen there,
        and each one is the first line of the page the name opens. */
-    .lp-work { margin-top: 22px; column-gap: 16px; }
+    .lp-work { margin-top: 22px; column-gap: 16px; grid-template-columns: repeat(3, auto); }
     .lp-work-item { padding: 9px 0; }
     .lp-work-line { display: none; }
+    .lp-work-name { white-space: nowrap; }
     .lp-work + .lp-cta { margin-top: 18px; }
     /* Two lines, reserved, rather than one cut short. */
     .lp-latest-title { white-space: normal; font-size: 0.94rem; line-height: 1.35; min-height: 2.7em; }

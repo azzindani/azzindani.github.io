@@ -481,7 +481,10 @@ Two structural consequences worth knowing before editing:
   7 is the answer built against the record. Supervision is last because it is
   what checks the other two.
 - **Stage 8 names six projects** (`LANDING_WORK`), picked by hand, each line
-  taken from the project's own README. On a phone only the names show. The e2e
+  taken from the project's own README. On a phone only the names show.
+  **Released projects only**, here and in the Projects feed's Featured row: the
+  owner said "dont use unreleased project to be pinned". Check for a version tag
+  with `git ls-remote --tags` first; Optic was here with none. The e2e
   test checks every link on the page against the manifest.
 - **Stage 7's cards break the card pattern, knowingly.** Stage 1 and stage 5
   end every card with a short fragment naming the principle — "Knowledge that

@@ -1909,12 +1909,13 @@ const LANDING_TOPICS = [
 // because "newest" is what the hero's row already shows; each line says what the
 // thing does, from its own README. A slug that leaves the manifest fails the e2e
 // test, so a project taken down cannot stay on the front page.
+// Only projects with a tagged release belong here; the tests cannot see that.
 const LANDING_WORK = [
     ['Vera', 'vera', 'Searches the law and cites every answer'],
     ['Ravel', 'ravel', 'Turns public records into searchable text'],
     ['Folio', 'folio', 'Graphic design an agent writes and a person edits'],
     ['Syn', 'syn', 'An agent inside the applications already open'],
-    ['Optic', 'optic', 'Reads documents and screens on one small GPU'],
+    ['MCP Documents', 'mcp-documents', 'Reads and edits documents, and works offline'],
     ['Carys', 'carys', 'Medical imaging in the browser, nothing uploaded'],
 ];
 

@@ -49,6 +49,7 @@
       "type": "repo",
       "repo": "https://github.com/azzindani/Vera",
       "kind": "project",
+      "featured": true,
       "draft": false
     },
     {
@@ -2467,7 +2468,7 @@
       "kind": "project",
       "collection": "stock-exchange-pipeline",
       "order": 5,
-      "featured": true,
+      "featured": false,
       "draft": false
     },
     {
@@ -2634,7 +2635,7 @@
       "kind": "project",
       "collection": "facial-recognition",
       "order": 2,
-      "featured": true,
+      "featured": false,
       "draft": false
     },
     {
@@ -2851,7 +2852,7 @@
       "kind": "project",
       "collection": "cv-medical-imaging",
       "order": 2,
-      "featured": true,
+      "featured": false,
       "draft": false
     },
     {
@@ -2872,7 +2873,7 @@
       "kind": "project",
       "collection": "cv-medical-imaging",
       "order": 1,
-      "featured": true,
+      "featured": false,
       "draft": false
     }
   ]
