@@ -1656,19 +1656,34 @@ phone's width), and on a stacked layout — where every lane is 0 and the kick's
 direction used to be a coin flip per cell, a shake rather than a tear — the two
 kinds part from each other instead.
 
-**An even frame rate beats a higher, uneven one — the engine paces itself.**
-Most Android phones refresh at 90-120Hz, so rAF asks for a frame every 8-11ms
-and a frame that runs slightly long is shown twice while its neighbours are
-shown once. That was the residual "slight jitter" on Android after the wiring
-fix. `paceSkip` / `paceVerdict` in `animate` draw on every k-th vsync: the
-display interval is a low percentile of the gaps rAF delivers, k starts at 1, steps up when
-more than a fifth of a 24-frame window lands late (120 -> 60 -> 40 -> 30fps on
-a 120Hz phone; never below ~30), and steps back down after a clean run, with
-the wait doubling each time a step down fails. Every update takes `dt` from
-frames actually drawn, so pacing changes the sampling, never the speed. Under
-a simulated slow device (14-22ms extra per frame) frame-to-frame interval
-changes fell from 35% to 16% at the same rate; unloaded it stays at k=1. A
-machine that keeps up never paces.
+**The target is a STEADY 60, not the most a screen can show.** The owner asked
+for it in place of 120: "of frame drops, just to hit 60 fps". `paceSkip` /
+`paceVerdict` in `animate` draw on every k-th vsync, and k starts at the one that
+shows 60 (`PACE_FPS`): 2 on a 120Hz screen, 4 on 240Hz. The rest of each frame is
+headroom, so a 14ms frame that would have been late at 120 is invisible.
+
+- **A 90Hz screen stays at 90**, because it cannot show an even 60; 75, 144 and
+  165Hz likewise get the nearest even rate above 60. A unit test holds this.
+- **k steps up only after three bad windows running** (~1.2s, more than a third
+  of frames late). It used to take one, so a hiccup in a transition halved the
+  rate for the three seconds after it: the frame drop it was there to prevent.
+- Every update takes `dt` from frames actually drawn, so pacing changes the
+  sampling, never the speed.
+
+**What still dropped frames was one-off work, not drawing.** Timed step by step
+through a scroll at 4x CPU, 390x844 (four runs before, two after): worst frame
+44-58ms -> 28, frames over 16.7ms 0.9-2.1% -> 0.3-0.9%. Engine time only: this
+sandbox has no graphics card, so nobody has measured it on a real screen.
+
+- **The drifting wiring** ran once a second and took a whole frame. It reads flat
+  arrays now and picks each under-connected cell's nearest neighbours instead of
+  sorting all 200: 2.8ms -> 0.5ms, the same wires on 60 random meshes. Wires come
+  from a pool (`addWire`), so a rebuild leaves nothing to collect.
+- **Handing a figure its neurons** (`assignFormationTargets`): the points' order is
+  worked out when the shape is built, the small cells wait one frame
+  (`smallWaiting`), and `rehearse` runs it all once while the hero is at rest,
+  because code run for the first time is several times slower.
+- **The painter's buffer starts big enough** for the busiest frame.
 
 **Off-screen cells and wires are skipped**, which is 12-17% of visible cells at
 any moment. Each cell carries `n.reach` (axon with its arbor, a dendrite with a

@@ -43,24 +43,39 @@ describe('frame pacing', () => {
             lastTime = now;
             return true;
         };`);
-    const drawnPerSecond = (hz, cost) => {
+    // hiccup: half a second of slow frames in the middle, as a transition has.
+    const drawnPerSecond = (hz, cost, hiccup = 0) => {
         const frame = pacing();
         let drawn = 0, busy = 0, t = 1000;
         for (let n = 1; t < 21000; n++) {
             t += 1000 / hz;
             if (t < busy) continue;
             // Every few seconds one callback is stamped early.
-            if (frame(n % 400 ? t : t - 550 / hz)) { drawn++; busy = t + cost; }
+            if (frame(n % 400 ? t : t - 550 / hz)) {
+                drawn++;
+                busy = t + (hiccup && t > 9000 && t < 9500 ? hiccup : cost);
+            }
         }
         return drawn / 20;
     };
-    it('keeps the full rate of the screen when frames are cheap', () => {
-        expect(drawnPerSecond(60, 3)).toBeGreaterThan(57);
-        expect(drawnPerSecond(120, 3)).toBeGreaterThan(114);
+    it('holds 60 on 60, 120 and 240Hz screens', () => {
+        for (const hz of [60, 120, 240]) {
+            expect(drawnPerSecond(hz, 3)).toBeGreaterThan(57);
+            expect(drawnPerSecond(hz, 3)).toBeLessThan(63);
+        }
     });
-    it('settles on an even half rate when they are not', () => {
-        const fps = drawnPerSecond(120, 10);
-        expect(fps).toBeGreaterThan(55);
-        expect(fps).toBeLessThan(65);
+    it('never falls below 60 on a screen that cannot show an even 60', () => {
+        for (const hz of [75, 90, 144, 165]) expect(drawnPerSecond(hz, 3)).toBeGreaterThan(60);
+    });
+    it('spends a fast screen\'s spare time on slow frames, not on more of them', () => {
+        expect(drawnPerSecond(120, 14)).toBeGreaterThan(57);
+    });
+    it('a short hiccup does not halve the rate after it', () => {
+        expect(drawnPerSecond(60, 3, 25)).toBeGreaterThan(57);
+    });
+    it('settles on an even 30 only where 60 cannot be held', () => {
+        const fps = drawnPerSecond(60, 20);
+        expect(fps).toBeGreaterThan(27);
+        expect(fps).toBeLessThan(33);
     });
 });

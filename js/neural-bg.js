@@ -162,7 +162,9 @@ function createGLPainter(canvas) {
     }`;
 
     const FLOATS = 10;                      // p, k, then two packed colours
-    let cap = 8192, count = 0;
+    // Room for the busiest frame from the start: growing it copies the whole
+    // buffer in the middle of the transition that needed more.
+    let cap = 20480, count = 0;
     let f32 = new Float32Array(cap * FLOATS), u32 = new Uint32Array(f32.buffer);
     let program = null, buffer = null, uSize, uDpr, texture = null;
     let lost = false, ratio = 1;
@@ -1716,6 +1718,7 @@ function createEngine(ENV) {
     let turn = 0, turnCos = 1, turnSin = 0, phaseDir = 1;   // see updateTurn
     let junctionPos = null;   // per-frame scratch: every vertex's screen x, y (placeJunctions)
     const small = { ai: null, bio: null };   // see Small cells
+    let smallWaiting = null;  // a figure whose small cells get their places next frame
     let junctionsPlaced = false;
     const routeScratch = { x: 0, y: 0 };
     // What the page has asked to fire: an ellipse on the held figure, and the
@@ -2361,6 +2364,14 @@ function createEngine(ENV) {
                 if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y;
             }
             entry.box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+            // The order its points are handed out in, worked out here, ahead of
+            // time, and not on the frame a figure starts to form.
+            const turnOf = entry.pts.map(q => Math.atan2(q.y, q.x));
+            entry.order = entry.pts.map((_, i) => i).sort((i, j) => turnOf[i] - turnOf[j]);
+            if (entry.junctions) {
+                const J = entry.junctions;
+                entry.junctionOrder = gridOrder(J.length, i => J[i].x, i => J[i].y, J.length);
+            }
         }
         shapeCache[key] = entry;
         return entry;
@@ -2489,6 +2500,9 @@ function createEngine(ENV) {
             n.laneX    += (tx - n.laneX)    * e;
         }
 
+        // A frame after the large cells, so one frame never does both. Nothing
+        // has moved yet: a figure starts to form from nothing.
+        if (smallWaiting) { assignSmall(small[smallWaiting.kind], smallWaiting); smallWaiting = null; }
         small.ai.presence += (t.ai - small.ai.presence) * e;
         small.bio.presence += (t.bio - small.bio.presence) * e;
         small.ai.lane += (t.aiX - small.ai.lane) * e;
@@ -2622,11 +2636,26 @@ function createEngine(ENV) {
         warmTimer = setTimeout(() => {
             const next = PHASE_STOPS.find(st => st.shape
                 && !shapeCache[st.shape + ':' + membersOf(st).length]);
-            if (!next || !active) return;
+            if (!active) return;
+            if (!next) { rehearse(); return; }
             const n = membersOf(next).length;
             // Nothing to build for, or a shape that cannot be built: stop.
             if (n && getShapePoints(next.shape, n)) warmShapes(90);
         }, delay);
+    }
+
+    // Hand every figure its neurons once while nothing is on screen to notice:
+    // code that has never run is several times slower the first time, and that
+    // first time was the opening frame of the first transition. Only while no
+    // figure is held or forming, so what it leaves behind is what it found.
+    function rehearse() {
+        if (formShapeName || formAmount > 0.001) return;
+        for (const st of PHASE_STOPS) {
+            if (!st.shape) continue;
+            assignFormationTargets(st.shape);
+            if (smallWaiting) assignSmall(small[smallWaiting.kind], smallWaiting);
+        }
+        assignFormationTargets(null);
     }
 
     // Hand out formation slots. Only the neurons that are actually visible in
@@ -2636,6 +2665,7 @@ function createEngine(ENV) {
     function assignFormationTargets(name) {
         for (const n of neurons) n.formIdx = -1;
         small.ai.slot.fill(-1); small.bio.slot.fill(-1);
+        smallWaiting = null;
         focusCells = null;
         formSlotNeuron = null;
         if (!name) return;
@@ -2662,14 +2692,9 @@ function createEngine(ENV) {
         // paired, so the swarm converges without threading through itself.
         // The target ORDER is a permutation, not a reindexing — formIdx stays
         // the real point index, which is what the formation edges refer to.
-        members.sort((p, q) => Math.atan2(p.y, p.x) - Math.atan2(q.y, q.x));
-        const total = shape.pts.length;
-        const order = [];
-        for (let i = 0; i < total; i++) order.push(i);
-        order.sort((i, j) =>
-            Math.atan2(shape.pts[i].y, shape.pts[i].x) -
-            Math.atan2(shape.pts[j].y, shape.pts[j].x));
-
+        for (const n of members) n.angle = Math.atan2(n.y, n.x);
+        members.sort((p, q) => p.angle - q.angle);
+        const total = shape.pts.length, order = shape.order;
         for (let m = 0; m < members.length; m++) {
             // One neuron per point while points last; any surplus (the
             // structured network has far fewer nodes than neurons) sits out —
@@ -2681,7 +2706,7 @@ function createEngine(ENV) {
         }
         formSlotNeuron = new Map();
         neurons.forEach((n, i) => { if (n.formIdx >= 0) formSlotNeuron.set(n.formIdx, i); });
-        if (shape.junctions) assignSmall(small[shape.kind], shape.junctions);
+        if (shape.junctions) smallWaiting = shape;
     }
 
     // ── Update Neurons ──
@@ -2718,6 +2743,21 @@ function createEngine(ENV) {
         : (a.kind === 'bio' && b.kind === 'bio') ? 'bio'
         : 'bridge';
 
+    // The wires are the same few hundred objects every time: made anew on each
+    // rebuild they were most of the garbage the mesh produced, and collecting it
+    // is a dropped frame.
+    const wirePool = [];
+    function addWire(i, j, dist, type) {
+        const k = connections.length;
+        const c = wirePool[k] || (wirePool[k] = {
+            i: 0, j: 0, dist: 0, type: '', structured: false, path: null, pathRev: null });
+        c.i = i; c.j = j; c.dist = dist; c.type = type;
+        c.structured = false; c.path = c.pathRev = null;
+        connections.push(c);
+        return c;
+    }
+    let wireSeen = null, wireDeg = null, wireAt = null, wireKind = null;
+
     function buildConnections() {
         connections.length = 0;
 
@@ -2734,14 +2774,9 @@ function createEngine(ENV) {
                 if (i === undefined || j === undefined) continue;
                 const a = neurons[i], b = neurons[j];
                 const dx = a.wx - b.wx, dy = a.wy - b.wy, dz = a.wz - b.wz;
-                const conn = {
-                    i, j,
-                    dist: Math.sqrt(dx * dx + dy * dy + dz * dz),
-                    type: _connTypeOf(a, b),
-                    structured: true,
-                };
+                const conn = addWire(i, j, Math.sqrt(dx * dx + dy * dy + dz * dz), _connTypeOf(a, b));
+                conn.structured = true;
                 if (paths) { conn.path = paths[e]; conn.pathRev = formEdges.pathsRev[e]; }
-                connections.push(conn);
             }
             // The ghost field still wires. This branch replaces proximity
             // wiring wholesale, so without a pass of its own the receding half
@@ -2766,9 +2801,7 @@ function createEngine(ENV) {
                     const d2 = gx * gx + gy * gy + gz * gz;
                     if (d2 > gd2) continue;
                     gdeg[i]++; gdeg[j]++;
-                    connections.push({
-                        i, j, dist: Math.sqrt(d2), type: _connTypeOf(na, nb),
-                    });
+                    addWire(i, j, Math.sqrt(d2), _connTypeOf(na, nb));
                     if (gdeg[i] >= CFG.MIN_NEIGHBORS) break;
                 }
             }
@@ -2777,64 +2810,64 @@ function createEngine(ENV) {
 
         const dist2 = connDist * connDist;
         const N = neurons.length;
-        // Bitset-style flat buffer for "is pair connected" — much cheaper than
-        // a Set of composite keys.
-        const seen = new Uint8Array(N * N);
-        const degree = new Int32Array(N);
-        // Phase gating: faded-out neurons make no wires, and the bio↔ai bridge
-        // wires only exist while both halves of the mesh are actually present.
+        // Everything the pair loop reads, laid flat first: 20,000 pairs through
+        // two objects and a closure each was 17ms on a slow phone, a whole frame
+        // gone once a second.
+        if (!wireDeg || wireDeg.length !== N) {
+            wireSeen = new Uint8Array(N * N); wireDeg = new Int32Array(N);
+            wireAt = new Float32Array(N * 3); wireKind = new Uint8Array(N);
+        }
+        const seen = wireSeen, degree = wireDeg, at = wireAt, kind = wireKind;
+        seen.fill(0); degree.fill(0);
+        // Phase gating: faded-out neurons make no wires (kind 0), and the bio↔ai
+        // bridge wires only exist while both halves are actually present.
         const minP = CFG.PRESENCE_CONNECT_MIN;
         const crossOk = Math.min(bioPresence, aiPresence) >= CFG.PRESENCE_CROSS_MIN;
-        const allowed = (a, b) =>
-            a.presence >= minP && b.presence >= minP &&
-            (crossOk || a.kind === b.kind);
+        for (let i = 0; i < N; i++) {
+            const n = neurons[i];
+            at[3 * i] = n.wx; at[3 * i + 1] = n.wy; at[3 * i + 2] = n.wz;
+            kind[i] = n.presence < minP ? 0 : n.kind === 'ai' ? 1 : 2;
+        }
+        const typeOf = (p, q) => p !== q ? 'bridge' : p === 1 ? 'ai' : 'bio';
 
         for (let i = 0; i < N; i++) {
-            const a = neurons[i];
-            if (a.presence < minP) continue;
-            const ax = a.wx, ay = a.wy, az = a.wz;
+            const ki = kind[i];
+            if (!ki) continue;
+            const ax = at[3 * i], ay = at[3 * i + 1], az = at[3 * i + 2];
             for (let j = i + 1; j < N; j++) {
-                const b = neurons[j];
-                if (!allowed(a, b)) continue;
-                const dx = ax - b.wx, dy = ay - b.wy, dz = az - b.wz;
+                const kj = kind[j];
+                if (!kj || (kj !== ki && !crossOk)) continue;
+                const dx = ax - at[3 * j], dy = ay - at[3 * j + 1], dz = az - at[3 * j + 2];
                 const d2 = dx * dx + dy * dy + dz * dz;
                 if (d2 < dist2) {
                     seen[i * N + j] = 1;
-                    connections.push({ i, j, dist: Math.sqrt(d2), type: _connTypeOf(a, b) });
+                    addWire(i, j, Math.sqrt(d2), typeOf(ki, kj));
                     degree[i]++; degree[j]++;
                 }
             }
         }
 
-        // Top up neurons that are still under-connected. Compute distances on
-        // demand only for these (typically a small fraction of N).
+        // Top up neurons that are still under-connected with their nearest
+        // unwired neighbours, found one at a time: they need two or three, and
+        // sorting all 200 candidates to get them cost more than the rest.
         const minN = CFG.MIN_NEIGHBORS;
         for (let i = 0; i < N; i++) {
-            if (degree[i] >= minN) continue;
-            const a = neurons[i];
-            if (a.presence < minP) continue;
-            // Gather candidate distances into a small typed array.
-            const cand = [];
-            for (let j = 0; j < N; j++) {
-                if (j === i) continue;
-                const lo = i < j ? i : j, hi = i < j ? j : i;
-                if (seen[lo * N + hi]) continue;
-                const b = neurons[j];
-                if (!allowed(a, b)) continue;
-                const dx = a.wx - b.wx, dy = a.wy - b.wy, dz = a.wz - b.wz;
-                cand.push(j, Math.sqrt(dx * dx + dy * dy + dz * dz));
-            }
-            // Pair-sort: cand is [idx, dist, idx, dist, …].
-            const pairs = [];
-            for (let k = 0; k < cand.length; k += 2) pairs.push([cand[k], cand[k + 1]]);
-            pairs.sort((p, q) => p[1] - q[1]);
-            for (const [j, d] of pairs) {
-                if (degree[i] >= minN) break;
-                const lo = i < j ? i : j, hi = i < j ? j : i;
-                if (seen[lo * N + hi]) continue;
-                seen[lo * N + hi] = 1;
-                connections.push({ i, j, dist: d, type: _connTypeOf(a, neurons[j]) });
-                degree[i]++; degree[j]++;
+            const ki = kind[i];
+            if (!ki) continue;
+            while (degree[i] < minN) {
+                let best = Infinity, bj = -1;
+                for (let j = 0; j < N; j++) {
+                    const kj = kind[j];
+                    if (j === i || !kj || (kj !== ki && !crossOk)) continue;
+                    if (seen[i < j ? i * N + j : j * N + i]) continue;
+                    const dx = at[3 * i] - at[3 * j], dy = at[3 * i + 1] - at[3 * j + 1], dz = at[3 * i + 2] - at[3 * j + 2];
+                    const d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 < best) { best = d2; bj = j; }
+                }
+                if (bj < 0) break;
+                seen[i < bj ? i * N + bj : bj * N + i] = 1;
+                addWire(i, bj, Math.sqrt(best), typeOf(ki, kind[bj]));
+                degree[i]++; degree[bj]++;
             }
         }
     }
@@ -3132,21 +3165,21 @@ function createEngine(ENV) {
     // Pair cells with vertices by where they are: both sides cut into columns
     // left to right, each column top to bottom, so nobody crosses the screen and
     // neighbours on the figure were neighbours in the drift.
-    function assignSmall(S, J) {
+    function gridOrder(n, x, y, of) {
+        const kx = new Float32Array(n), ky = new Float32Array(n);
+        for (let i = 0; i < n; i++) { kx[i] = x(i); ky[i] = y(i); }
+        const ids = Array.from(kx.keys()).sort((a, b) => kx[a] - kx[b]);
+        const col = Math.ceil(Math.sqrt(of)), out = [];
+        for (let i = 0; i < n; i += col) out.push(...ids.slice(i, i + col).sort((a, b) => ky[a] - ky[b]));
+        return out;
+    }
+    function assignSmall(S, shape) {
         S.slotsOf = null;
-        const grid = (n, x, y) => {
-            const ids = Array.from({ length: n }, (_, i) => i).sort((a, b) => x(a) - x(b));
-            const col = Math.ceil(Math.sqrt(J.length));
-            const out = [];
-            for (let i = 0; i < n; i += col) out.push(...ids.slice(i, i + col).sort((a, b) => y(a) - y(b)));
-            return out;
-        };
-        // Which cells take part is every cell but the surplus, spread evenly.
-        const pick = [];
-        for (let i = 0; i < Math.min(S.n, J.length); i++) pick.push(Math.floor(i * S.n / J.length));
-        const cells = grid(pick.length, i => S.x[pick[i]], i => S.y[pick[i]]);
-        const verts = grid(J.length, i => J[i].x, i => J[i].y);
-        for (let m = 0; m < cells.length; m++) S.slot[pick[cells[m]]] = verts[m];
+        const total = shape.junctions.length, n = Math.min(S.n, total);
+        // Which cells take part: all but the surplus, spread evenly.
+        const pick = (i) => Math.floor(i * S.n / total);
+        const cells = gridOrder(n, i => S.x[pick(i)], i => S.y[pick(i)], total);
+        for (let m = 0; m < n; m++) S.slot[pick(cells[m])] = shape.junctionOrder[m];
     }
 
     function driftSmall(S, dt) {
@@ -4030,13 +4063,18 @@ function createEngine(ENV) {
     // frame rate itself had improved. The same happens on a 60Hz screen that
     // can hold 45fps but not 60.
     //
-    // So the engine draws on every k-th vsync and picks k from what it can
-    // actually hold. It starts at 1 (the display's own rate). If more than a
-    // fifth of a window of drawn frames arrive late, k steps up — on a 120Hz
-    // phone 120 -> 60 -> 40 -> 30fps, every frame on screen for the same time.
-    // After a long clean run it tries one step back down, waiting twice as
-    // long before the next try each time a step down fails, so a device on
-    // its limit does not oscillate. A machine that keeps up never leaves k=1.
+    // So the engine draws on every k-th vsync. THE TARGET IS A STEADY 60, not the
+    // most the screen can show: the owner asked for no dropped frames over 120fps.
+    // A 120Hz screen starts at k=2, a 240Hz one at 4, and what is left of each
+    // frame is headroom, which is what keeps a slow one from showing. A 90Hz
+    // screen cannot show an even 60, so it stays at 90 rather than fall to 45.
+    //
+    // k goes up only when a device really cannot hold that: more than a third of
+    // the frames late in PACE_PATIENCE windows running, ~1.2s. One bad window used
+    // to be enough, so a single hiccup in a transition halved the rate for the
+    // next three seconds, which is the frame drop it was meant to prevent. After a
+    // clean run it tries one step back, waiting twice as long before the next try
+    // each time that fails, so a device on its limit does not oscillate.
     //
     // Motion is unaffected: every update takes dt from the frames actually
     // drawn, so a skipped vsync changes the sampling, never the speed.
@@ -4045,14 +4083,18 @@ function createEngine(ENV) {
     let gapAt = 0;
     let lastRaf = 0;             // previous rAF callback, drawn or skipped
     let paceK = 1;               // draw every paceK-th vsync
+    let paceBase = 1;            // the k that shows PACE_FPS on this screen
+    let paceBad = 0;
     let paceDrawn = 0, paceLate = 0, paceClean = 0;
     let paceRetryAt = 0, paceBackoff = 1;
     const PACE_WINDOW = 24;      // drawn frames per verdict
-    const PACE_LATE_SHARE = 0.2; // late share that steps k up
+    const PACE_LATE_SHARE = 0.34; // late share that counts as a bad window
+    const PACE_PATIENCE = 3;     // bad windows running that step k up
+    const PACE_FPS = 60;
     const PACE_MAX_MS = 34;      // never pace below ~30fps
     function resetPacing(now) {
         lastRaf = 0;
-        paceDrawn = paceLate = paceClean = 0;
+        paceDrawn = paceLate = paceClean = paceBad = 0;
         paceRetryAt = now + 2000;
     }
     // True when this vsync should be skipped rather than drawn.
@@ -4066,10 +4108,16 @@ function createEngine(ENV) {
         // wrong. The tenth percentile of the last 60 needs six of them to agree.
         if (raw > 3 && raw < 50) {
             gaps[gapAt++ % 60] = raw;
-            if (gapAt >= 60 && gapAt % 30 === 0) vsync = Float32Array.from(gaps).sort()[6];
+            // First from ten, so a fast screen is known for one almost at once.
+            if (gapAt === 10 || (gapAt >= 60 && gapAt % 30 === 0)) {
+                const n = Math.min(gapAt, 60);
+                vsync = gaps.slice(0, n).sort()[Math.floor(n / 10)];
+                const base = Math.max(1, Math.floor(1000 / vsync / PACE_FPS + 0.1));
+                if (base !== paceBase) { paceK = Math.max(1, paceK + base - paceBase); paceBase = base; }
+            }
         }
-        if (!lastTime || warmupFrames > 0) return false;
-        return now - lastTime < paceK * vsync - vsync * 0.5;
+        if (!lastTime) return false;
+        return now - lastTime < (warmupFrames > 0 ? paceBase : paceK) * vsync - vsync * 0.5;
     }
     function paceVerdict(now, interval) {
         if (warmupFrames > 0) return;
@@ -4078,15 +4126,16 @@ function createEngine(ENV) {
         if (++paceDrawn < PACE_WINDOW) return;
         const lateShare = paceLate / paceDrawn;
         paceDrawn = paceLate = 0;
-        if (lateShare > PACE_LATE_SHARE && (paceK + 1) * vsync <= PACE_MAX_MS) {
+        paceBad = lateShare > PACE_LATE_SHARE ? paceBad + 1 : 0;
+        if (paceBad >= PACE_PATIENCE && (paceK + 1) * vsync <= PACE_MAX_MS) {
             // A step down that failed straight away doubles the next wait.
-            if (paceClean === 0 && paceK > 1) paceBackoff = Math.min(paceBackoff * 2, 16);
+            if (paceClean === 0 && paceK > paceBase) paceBackoff = Math.min(paceBackoff * 2, 16);
             paceK++;
-            paceClean = 0;
-            paceRetryAt = now + 3000 * paceBackoff;
-        } else if (lateShare === 0) {
+            paceClean = paceBad = 0;
+            paceRetryAt = now + 1500 * paceBackoff;
+        } else if (lateShare < 0.05) {
             paceClean++;
-            if (paceK > 1 && now > paceRetryAt) { paceK--; paceClean = 0; }
+            if (paceK > paceBase && now > paceRetryAt) { paceK--; paceClean = 0; }
         } else {
             paceClean = 0;
         }
