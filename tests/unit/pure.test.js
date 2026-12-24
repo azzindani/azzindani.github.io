@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import Pure from '../../js/lib/pure.js';
 
+const { mouthShapes } = Pure;
+
 const {
     slugify,
     extractYouTubeId,
@@ -203,5 +205,20 @@ describe('sorting a table by a column', () => {
         expect(sortRows(rows, own, 'number', false)).toEqual(['−3', '900K', '9.8M', '20.6M', '']);
         expect(sortRows(['v10', 'V2', 'a'], own, 'text', false)).toEqual(['a', 'V2', 'v10']);
         expect(rows[0]).toBe('900K');
+    });
+});
+
+describe('mouthShapes', () => {
+    it('closes the lips for m, b and p, and opens them for a vowel', () => {
+        expect(mouthShapes('map')).toBe('mam');
+        expect(mouthShapes('form')).toBe('form');
+        expect(mouthShapes('Whole,')).toBe('ulol');
+    });
+    it('reads digits, accents and other scripts, and nothing in a dash', () => {
+        expect(mouthShapes('5')).toBe('faif');
+        expect(mouthShapes('café')).toBe(mouthShapes('cafe\u0301'));
+        expect(mouthShapes('日本')).not.toBe('');
+        expect(mouthShapes('—')).toBe('');
+        expect(mouthShapes()).toBe('');
     });
 });

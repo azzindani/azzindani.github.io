@@ -195,7 +195,22 @@
         });
     }
 
+    // The shapes a mouth goes through in saying a word, one letter each: the five
+    // vowels, and m (lips shut), f (lip to teeth), s (teeth), r and l for the rest.
+    // Spelling, not phonetics: near enough for lips, and it takes no dictionary.
+    function mouthShapes(word) {
+        const s = String(word || '').normalize('NFD').toLowerCase()
+            .replace(/[0-9]/g, d => ['ou', 'wan', 'tu', 'tri', 'for', 'faif', 'siks', 'sevn', 'eit', 'nain'][d])
+            .replace(/[^a-z]/g, '')
+            .replace(/([^aeiouy])e$/, '$1').replace(/tion|sion/g, 'sun').replace(/ough/g, 'o').replace(/igh/g, 'ai')
+            .replace(/ph/g, 'f').replace(/th/g, 'l').replace(/[sct]h|ge|j/g, 'r').replace(/qu/g, 'u')
+            .replace(/ee|ea|ie|ey/g, 'i').replace(/oo|ou|ew|ue/g, 'u').replace(/a[wu]/g, 'o');
+        const of = { a: 'a', e: 'e', i: 'i', y: 'i', o: 'o', u: 'u', w: 'u', m: 'm', b: 'm', p: 'm', f: 'f', v: 'f', s: 's', z: 's', c: 's', x: 's', r: 'r' };
+        return s.replace(/./g, c => of[c] || 'l').replace(/(.)\1+/g, '$1') || (/[\p{L}\p{N}]/u.test(word || '') ? 'al' : '');
+    }
+
     const Pure = {
+        mouthShapes,
         slugify,
         extractYouTubeId,
         parseRepoUrl,

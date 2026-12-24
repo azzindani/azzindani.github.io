@@ -2027,6 +2027,12 @@ function renderLandingPage() {
                             The voice is a record too.</p>
                     </a>
                 </div>
+                <!-- The face says it: see setupLandingVoice. -->
+                <form class="lp-act reveal" id="lp-voice" autocomplete="off">
+                    <input type="text" id="lp-voice-text" maxlength="140" enterkeyhint="go"
+                        aria-label="Something for the face to say" placeholder="Give it something to say">
+                    <button type="submit" class="lp-btn">Say it</button>
+                </form>
             </div>
         </section>
 
@@ -2132,6 +2138,12 @@ function renderLandingPage() {
                             what it did.</p>
                     </a>
                 </div>
+                <!-- That last card, made good on: see setupLandingArm. -->
+                <div class="lp-act reveal" id="lp-arm" role="group" aria-label="The robot arm">
+                    <button type="button" class="lp-btn" data-do="stop" disabled>Stop</button>
+                    <button type="button" class="lp-btn" data-do="undo" disabled>Undo</button>
+                    <span class="lp-act-says">0 crates moved</span>
+                </div>
             </div>
         </section>
 
@@ -2207,7 +2219,8 @@ function renderLandingPage() {
     setupLandingSections(app);
     const syncPhase = setupLandingScroll();
     setupLandingPointer();
-    setupLandingSpin();
+    setupLandingSpin(setupLandingVoice());
+    setupLandingArm();
 
     // The live counts are two other hosts and the last thing on the page, so
     // they wait until the page has loaded and gone quiet.
@@ -2289,7 +2302,7 @@ function setupLandingPointer() {
 // pointer went. It starts inside the figure's own box and never on the copy, so
 // text still selects and links still work. A finger turns it sideways only
 // (`touch-action: pan-y` on these stages): up and down is still the page.
-function setupLandingSpin() {
+function setupLandingSpin(onFigure) {
     const body = document.body, HINT = 'mesh_turned';
     let id = null, x = 0, y = 0, moved = 0, touch = false, hint = null, hintTimer = 0;
     let trail = [];                          // [time, x] over the last tenth of a second
@@ -2315,7 +2328,7 @@ function setupLandingSpin() {
                 document.body.appendChild(hint);
             }
             hint.style.left = `${b.x + b.w / 2}px`;
-            hint.style.top = `${Math.min(b.y + b.h + (window.innerWidth < 900 ? 8 : 26), window.innerHeight - 36)}px`;
+            hint.style.top = `${window.innerWidth < 900 ? b.y - 24 : Math.min(b.y + b.h + 26, window.innerHeight - 36)}px`;
             hint.classList.add('is-on');
         }, 1200);
     };
@@ -2359,7 +2372,7 @@ function setupLandingSpin() {
     const on = [['pointerdown', down], ['pointermove', move], ['pointerup', end], ['pointercancel', end]];
     on.forEach(([type, fn]) => window.addEventListener(type, fn));
     let gone = false;
-    LibLoader.loadNeuralBG().then(bg => { if (bg && !gone) { bg.onfigure = showHint; showHint(); } });
+    LibLoader.loadNeuralBG().then(bg => { if (bg && !gone) { bg.onfigure = () => { showHint(); onFigure(); }; bg.onfigure(); } });
     Cleanup.add(() => {
         gone = true;
         on.forEach(([type, fn]) => window.removeEventListener(type, fn));
@@ -2368,6 +2381,137 @@ function setupLandingSpin() {
         if (hint) hint.remove();
         if (window.NeuralBG) { window.NeuralBG.onfigure = null; if (id !== null) window.NeuralBG.grab(false); }
     });
+}
+
+// Stage 5 — the face talks. Arriving, it says the stage's own opening, once, with
+// no sound, and the words light up as it gets to them; resting on a card, it says
+// that card. Given something to say, it says it out loud, in a voice the reader's
+// own device has: one that is not `localService` would send what was typed to
+// somebody's server, so without a local one the mouth moves and nothing is heard.
+// Returns what to call when the figure on screen changes.
+function setupLandingVoice() {
+    const form = document.getElementById('lp-voice');
+    if (!form || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+    const stage = form.closest('.lp-stage'), input = form.querySelector('input'), button = form.querySelector('button');
+    const synth = window.speechSynthesis;
+    const marks = window.Highlight && window.CSS && CSS.highlights;
+    let timer = 0, wait = 0, run = 0, aloud = false, opened = false;
+
+    // Every word of these elements, and where it is on the page.
+    const wordsOf = (...els) => els.flatMap(el => {
+        const out = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode());) {
+            if (n.parentElement.closest('.lp-card-count')) continue;
+            for (const m of n.data.matchAll(/\S+/g)) out.push({ text: m[0], node: n, at: m.index });
+        }
+        return out;
+    });
+    const stop = () => {
+        run++;
+        clearTimeout(timer); clearTimeout(wait);
+        if (aloud && synth) synth.cancel();
+        aloud = false;
+        button.textContent = 'Say it';
+        if (marks) CSS.highlights.delete('said');
+    };
+    // One word: how long it takes, with the breath after it.
+    const utter = (w) => {
+        const shapes = Pure.mouthShapes(w.text), ms = shapes ? 90 + 68 * shapes.length : 0;
+        if (shapes && window.NeuralBG) window.NeuralBG.say(shapes, ms);
+        if (marks && w.node) {
+            const r = new Range();
+            r.setStart(w.node, w.at); r.setEnd(w.node, w.at + w.text.length);
+            CSS.highlights.set('said', new Highlight(r));
+        }
+        return ms + (/[.?!]$/.test(w.text) ? 330 : /[,;:—]$/.test(w.text) ? 170 : 0);
+    };
+    const quietly = (list, i = 0) => {
+        if (i >= list.length) { stop(); return; }
+        timer = setTimeout(() => quietly(list, i + 1), utter(list[i]));
+    };
+    const voice = () => {
+        const all = (synth ? synth.getVoices() : []).filter(v => v.localService);
+        const of = (lang) => all.find(v => v.lang.toLowerCase().startsWith(lang));
+        return of((navigator.language || 'en').slice(0, 2).toLowerCase()) || of('en') || all[0];
+    };
+    const outLoud = (list) => {
+        const v = voice();
+        button.textContent = 'Stop';
+        aloud = true;
+        if (!v) { quietly(list); return; }
+        const mine = run, u = new SpeechSynthesisUtterance(list.map(w => w.text).join(' '));
+        const starts = [];
+        list.reduce((at, w) => { starts.push(at); return at + w.text.length + 1; }, 0);
+        u.voice = v; u.lang = v.lang;
+        const ours = (f) => (e) => { if (mine === run) f(e); };
+        // Most voices say when they reach a word. For one that does not, guess.
+        u.onstart = ours(() => { timer = setTimeout(() => quietlyTo(list, 0), 500); });
+        const quietlyTo = (l, i) => { if (i < l.length) timer = setTimeout(() => quietlyTo(l, i + 1), utter(l[i])); };
+        u.onboundary = ours((e) => {
+            if (e.name && e.name !== 'word') return;
+            clearTimeout(timer);
+            let i = starts.length - 1;
+            while (i > 0 && starts[i] > e.charIndex) i--;
+            utter(list[i]);
+        });
+        u.onend = u.onerror = ours(stop);
+        synth.speak(u);
+    };
+    if (synth) synth.getVoices();            // some browsers only start looking when asked
+
+    const opening = () => wordsOf(stage.querySelector('h2'), stage.querySelector('.lp-lead'));
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (aloud) { stop(); return; }
+        stop();
+        const typed = input.value.trim();
+        outLoud(typed ? typed.split(/\s+/).map(text => ({ text })) : opening());
+    });
+    stage.querySelectorAll('.lp-card').forEach(card => {
+        const start = () => {
+            if (aloud) return;
+            stop();
+            wait = setTimeout(() => quietly(wordsOf(...card.querySelectorAll('h3, p'))), 220);
+        };
+        const done = () => { if (!aloud) stop(); };
+        card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') start(); });
+        card.addEventListener('pointerleave', done);
+        card.addEventListener('focus', () => { if (card.matches(':focus-visible')) start(); });
+        card.addEventListener('blur', done);
+    });
+    const gone = 'IntersectionObserver' in window && new IntersectionObserver(([e]) => { if (!e.isIntersecting) stop(); });
+    if (gone) gone.observe(stage);
+    Cleanup.add(() => { stop(); if (gone) gone.disconnect(); });
+
+    return () => {
+        const r = stage.getBoundingClientRect(), mid = window.innerHeight / 2;
+        if (opened || !window.NeuralBG.figure || r.top > mid || r.bottom < mid) return;
+        opened = true;
+        wait = setTimeout(() => quietly(opening()), 700);
+    };
+}
+
+// Stage 7 — the arm can be stopped where it is, and what it did undone, a crate at
+// a time. The engine does the work and says how far it has got (NeuralBG.onwork).
+function setupLandingArm() {
+    const box = document.getElementById('lp-arm');
+    if (!box) return;
+    const [halt, undo] = box.querySelectorAll('button'), says = box.querySelector('.lp-act-says');
+    let on = null;
+    const show = (job) => {
+        on = job;
+        halt.disabled = !job;
+        halt.textContent = job && job.stopped ? 'Go on' : 'Stop';
+        undo.disabled = !job || !(job.moved || job.held);
+        const n = job ? job.moved : 0;
+        says.textContent = job && job.undoing ? 'Putting it back'
+            : `${n} ${n === 1 ? 'crate' : 'crates'} moved${job && job.stopped ? ', stopped' : ''}`;
+    };
+    halt.addEventListener('click', () => window.NeuralBG.work(on && on.stopped ? 'go' : 'stop'));
+    undo.addEventListener('click', () => window.NeuralBG.work('undo'));
+    let gone = false;
+    LibLoader.loadNeuralBG().then(bg => { if (bg && !gone) { bg.onwork = show; show(bg.job); } });
+    Cleanup.add(() => { gone = true; if (window.NeuralBG) window.NeuralBG.onwork = null; });
 }
 
 // Stage 8 — what was given away, counted LIVE from the two profiles the cells

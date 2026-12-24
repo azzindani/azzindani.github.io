@@ -156,10 +156,16 @@ function writeMesh(name, r) {
     const flat = (l) => l.map(p => p.join(' ')).join(' ');
     const out = constant(`${name}_MESH_XY`, flat(r.nodes)) + constant(`${name}_MESH_E`, flat(r.edges)) +
         constant(`${name}_MESH_D`, r.depth.join('')) + constant(`${name}_MESH_Z`, r.z.join(' ')) +
-        constant(`${name}_MESH_N`, r.normals);
+        constant(`${name}_MESH_N`, r.normals) +
+        // What moves on it, for the two that do: the face's expressions, and the
+        // arm's part per vertex with the frame its joints turn in.
+        (r.moves ? constant(`${name}_MESH_M`, r.moves) : '') +
+        (r.parts ? constant(`${name}_MESH_P`, r.parts) : '') +
+        (r.rig ? `    const ${name}_RIG = ${r.rig};\n` : '');
     const src = fs.readFileSync(TARGET, 'utf8');
     const re = new RegExp(`    const ${name}_MESH_XY =[\\s\\S]*?    const ${name}_MESH_Z =[\\s\\S]*?;\\n` +
-        `(    const ${name}_MESH_N =[\\s\\S]*?;\\n)?`);
+        `(    const ${name}_MESH_N =[\\s\\S]*?;\\n)?(    const ${name}_MESH_M =[\\s\\S]*?;\\n)?` +
+        `(    const ${name}_MESH_P =[\\s\\S]*?;\\n)?(    const ${name}_RIG = .*\\n)?`);
     if (!re.test(src)) throw new Error(`${name}_MESH_* not found in js/neural-bg.js`);
     fs.writeFileSync(TARGET, src.replace(re, () => out));
 }

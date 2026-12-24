@@ -773,7 +773,7 @@ against ~110 bio cells, and no node budget can be raised to meet it —
 ### Junction figures are rigid, and fire
 
 **What moves on a formed junction figure is what is alive, and nothing
-else.** The mesh is a drawing of a solid object — a face, a machine — and a
+else** (and, since, what the thing itself can do: "The face talks and the arm works")**.** The mesh is a drawing of a solid object — a face, a machine — and a
 solid object does not ripple. The cells pulse and flash as signals arrive, and
 the signals run the mesh lines between them; the wires and the vertices stay
 exactly where the figure put them, on a figure that turns as one piece (see
@@ -859,9 +859,8 @@ with p90 at parity. The entering cost is accepted: it is the figure, and
 
 A quad mesh of a generic industrial arm, built by `tools/make-arm.js` the way
 `tools/make-face.js` builds the face, and drawn the same way: a junction figure
-(`GRAPH_FIGURES.junctions`) with real depth on every wire (`ARM_MESH_D`). 538
-vertices / 1066 edges, deliberately the face's size, because that is what the
-canvas has been measured to carry; deterministic, so re-running is a no-op.
+(`GRAPH_FIGURES.junctions`) with real depth on every wire (`ARM_MESH_D`). 630
+vertices / 1224 edges with its three crates; deterministic, so re-running is a no-op.
 
 **It replaced a frame of boxes and rings that read as scaffolding.** That
 version was 90 nodes / 168 edges, sized so every node could carry a cell, which
@@ -1137,7 +1136,7 @@ float; it turns as a solid.
 - **`pitch` stands a figure up before spinning it.** The arm and the face are drawn
   from a little above. Spun about the screen's upright instead, the arm leaned like a
   falling tower.
-- **`SMALL_COUNT` is per kind**: 1160 bio (the brain has 1154 vertices), 540 ai.
+- **`SMALL_COUNT` is per kind**: 1160 bio (the brain has 1154 vertices), 632 ai (the arm and its crates have 630).
 - **`setupLandingSpin` (`js/app.js`) only says where the pointer went.** The engine
   posts the held figure's box (`NeuralBG.figure`, `onfigure`); a drag starts inside it
   and never on the copy, a link or a button. A finger turns it sideways only
@@ -1148,6 +1147,44 @@ float; it turns as a solid.
   engine frames over 8.3ms (the 120fps budget) 6.8% and 6.8% before, 5.5% and 5.5%
   after. Getting there took flat arrays for the small cells and `glPaint.segment`,
   which puts a wire straight into the buffer rather than through a path.
+
+### The face talks and the arm works (stages 5 and 7)
+
+The owner: "can we put some motion. the brain cant do it, but the face can talk
+maybe and the arm bot can move picking things". This is not the floating that was
+taken out: it moves the way the real thing moves, and at rest it still does nothing.
+
+- **Both pose the vertices before `spinShape`** (`updateArm`, `updateFace`, called
+  from `updateTurn`), so cells, wires and signals follow and spin and drag still work.
+  Where every vertex is at rest is `solid.still`.
+- **The arm is rigid parts** (`ARM_MESH_P`: base, turret, two links, hand, two
+  fingers, three crates; no wire joins two). A job is a few places for the hand to be;
+  the joints come from the hand (`poseArm`, `ARM_RIG`). Away from its rest pose the
+  worked-out hidden lines are wrong, so it goes by normals (`solid.posed`).
+- **Its controls are the Supervision card made good**: Stop, Go on, Undo
+  (`NeuralBG.work`, `onwork`, `setupLandingArm`). Undo puts back what is in hand, or the
+  last crate, one a press, and does not start again by itself. The unit tests run the
+  engine's own code: no wire changes length, no crate goes through another, and
+  undoing everything ends where it began.
+- **The face is five movements** (`HEAD_MESH_M`: jaw, wide, round, blink, brow),
+  authored in `EXPRESSIONS` in `tools/make-face.js`. If something far from the mouth
+  moves with it, look at `jawShare`; a strip through the forehead once did.
+- **The page owns the words** (`setupLandingVoice`): `Pure.mouthShapes` turns a word
+  into mouth shapes by its spelling and `NeuralBG.say` plays them. It says the stage's
+  opening once, silently, with the word lit by the Highlight API (no spans, no layout),
+  and a card when the pointer rests on it.
+- **Sound only when asked for**, and only from a `localService` voice: any other
+  sends what the reader typed to somebody's server. With none, the mouth moves in silence.
+- While it talks it faces the reader (`TO_READER`), a little toward the pointer. The
+  arm spins at half speed, or the job is hard to follow.
+- **The `.lp-act` row takes its room from the panel's own foot** on a desktop, or these
+  two stages pass one screen; below 900px it sits under the figure.
+- Off, and the rows hidden, under reduced motion.
+- When testing, press Undo with `el.click()`: Playwright's own click scrolls the page
+  while it waits for a button, and that turns the page.
+
+Engine frames at 4x CPU, 2D painter, against the page before it, median: face 21.9ms
+and 21.5, arm 24.1 and 25.7 (1440x900); 13.2 and 12.2, 22.8 and 23.0 (390x844).
 
 ### The network band (stage 3)
 
@@ -2197,7 +2234,7 @@ node tools/build-content-files.js
 
 A small UMD module holding side-effect-free utilities:
 `slugify`, `extractYouTubeId`, `parseRepoUrl`, `rewriteRelativeAssetPaths`,
-`parseFrontmatter`, `extractMath`, `filterPosts`, `columnKind`, `sortRows`. Loaded as a global
+`parseFrontmatter`, `extractMath`, `filterPosts`, `columnKind`, `sortRows`, `mouthShapes`. Loaded as a global
 `window.Pure` in the browser and as a CommonJS module in tests. **Add new
 pure helpers here** so they're testable in Node without jsdom.
 

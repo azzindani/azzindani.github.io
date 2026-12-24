@@ -29,6 +29,9 @@
  *      front: real depth from the rotated z, and 0 for an edge facing away or
  *      hidden behind the nose.
  *
+ *   5. Say how it moves: five shapes a face can make (EXPRESSIONS), each as how
+ *      far it carries every vertex. The canvas adds them up to talk and blink.
+ *
  * Output is the 0..100 box the other graphs use, y DOWN, facing the viewer's
  * left; GRAPH_FIGURES mirrors it toward the copy.
  *
@@ -98,6 +101,64 @@ const OPENINGS = [
     // inner lips
     [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191],
 ];
+
+// What the face can do, each at its fullest, in model units: how far a vertex at
+// p is carried. The jaw swings about a hinge by the ears and takes the lower lip
+// with it, not the upper; the line between the two runs from the corners of the
+// mouth up to that hinge, and widens on the way or the cheek tears along it.
+const MOUTH = { x: 2.15, y: -4.28, hinge: [7.6, 0.4, -2.4], open: 15 * Math.PI / 180 };
+const smooth = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+function jawShare([x, y]) {
+    const ax = Math.abs(x), side = ax - MOUTH.x;
+    if (side <= 0) {
+        // Between the lips it is one or the other, meeting halfway at the corners:
+        // the further in, the less of the way across the line it takes.
+        const c = Math.sqrt(-side / MOUTH.x), d = Math.abs(y - MOUTH.y);
+        const above = smooth(0.5 - d / 0.6) * (1 - c * smooth(d / 0.3));
+        return y > MOUTH.y ? above : 1 - above;
+    }
+    const line = MOUTH.y + (MOUTH.hinge[1] - MOUTH.y) * Math.min(1, side / (MOUTH.hinge[0] - MOUTH.x));
+    const band = Math.min(3.6, 0.6 + side * 1.1);
+    return smooth((line - y) / band + 0.5);
+}
+// Rows of the upper lid from the rim up, each with the share of the blink it
+// takes, and the lower rim it comes down to; the right eye's, then the left's.
+const LIDS = [
+    { to: [7, 163, 144, 145, 153, 154, 155], rows: [[0.94, [246, 161, 160, 159, 158, 157, 173]],
+        [0.5, [247, 30, 29, 27, 28, 56, 190]], [0.12, [113, 225, 224, 223, 222, 221, 189]]] },
+    { to: [249, 390, 373, 374, 380, 381, 382], rows: [[0.94, [466, 388, 387, 386, 385, 384, 398]],
+        [0.5, [467, 260, 259, 257, 258, 286, 414]], [0.12, [342, 445, 444, 443, 442, 441, 413]]] },
+];
+const EXPRESSIONS = {
+    jaw: (p) => {
+        const w = jawShare(p), [, hy, hz] = MOUTH.hinge, a = MOUTH.open;
+        const y = p[1] - hy, z = p[2] - hz;
+        return [0, w * (y * Math.cos(a) - z * Math.sin(a) - y), w * (y * Math.sin(a) + z * Math.cos(a) - z)];
+    },
+    // Corners out and a little back, as for "ee".
+    wide: ([x, y]) => {
+        const g = Math.exp(-(((Math.abs(x) - 2.3) / 1.5) ** 2) - ((y - MOUTH.y) / 1.7) ** 2);
+        return [Math.sign(x) * 0.75 * g, 0.22 * g, -0.28 * g];
+    },
+    // Corners in and lips out, as for "oo".
+    round: ([x, y]) => {
+        const g = Math.exp(-((x / 2.9) ** 4) - ((y - MOUTH.y) / 1.9) ** 2);
+        return [-0.38 * x * g, 0, 0.75 * g];
+    },
+    blink: (p, v, V) => {
+        for (const { to, rows } of LIDS) for (const [share, row] of rows) {
+            const i = row.indexOf(v);
+            if (i < 0) continue;
+            const a = V[rows[0][1][i]], b = V[to[i]];
+            return [(b[0] - a[0]) * share, (b[1] - a[1]) * share, (b[2] - a[2]) * share + 0.12 * share];
+        }
+        return [0, 0, 0];
+    },
+    brow: ([x, y, z]) => {
+        const g = z > 0 ? Math.exp(-(((Math.abs(x) - 3.6) / 2.6) ** 2) - ((y - 5) / 1.1) ** 2) : 0;
+        return [0, 0.6 * g, 0.05 * g];
+    },
+};
 
 function readObj(file) {
     const V = [], F = [];
@@ -398,7 +459,13 @@ function face() {
         return [n[0], -n[1], n[2]];
     });
     const normals = vertexNormals(wires, faceNormals, ids);
-    return { nodes, z, edges, depth, normals, back, merged: merged.size, tris: F.length };
+    // Each expression as the vertices it moves, "v dx dy dz" in tenths of the
+    // box's units. view() is linear, so it carries a movement as it does a point.
+    const moves = Object.values(EXPRESSIONS).map(f => ids.map((v, i) => {
+        const d = view(f(V[v], v, V)).map(c => Math.round(c * k * 10));
+        return d.some(c => c) ? [i, ...d].join(' ') : null;
+    }).filter(Boolean).join(' ')).join(', ');
+    return { nodes, z, edges, depth, normals, moves, back, merged: merged.size, tris: F.length };
 }
 
 const fmt  = (n) => n.map(([x, y]) => `${x} ${y}`).join(' ');

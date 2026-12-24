@@ -42,6 +42,101 @@ describe('figure meshes', () => {
     });
 });
 
+describe('the arm at work', () => {
+    const xy = nums('ARM_MESH_XY'), z = nums('ARM_MESH_Z'), edges = nums('ARM_MESH_E');
+    const parts = data('ARM_MESH_P'), n = z.length;
+    const rig = new Function(`return ${src.match(/const ARM_RIG = (.*);/)[1]}`)();
+    const pairs = edges.filter((_, i) => i % 2 === 0).map((a, i) => [a, edges[2 * i + 1]]);
+
+    it('is made of rigid parts: no wire joins two of them', () => {
+        expect(parts.length).toBe(n);
+        expect(new Set(parts).size).toBe(7 + rig.crates);
+        for (const [a, b] of pairs) expect(parts[a]).toBe(parts[b]);
+    });
+
+    // The engine's own code, run on the figure as the generator wrote it.
+    const start = () => {
+        const from = src.indexOf('    const RIG = ARM_RIG'), to = src.indexOf('    // ── The face, talking');
+        const col = (f) => Float32Array.from({ length: n }, (_, i) => f(i));
+        const still = { x: col(i => xy[2 * i]), y: col(i => xy[2 * i + 1]), d: col(i => z[i]), nx: col(() => 0), ny: col(() => 0), nd: col(() => 1) };
+        const T = { n, still, parts: Uint8Array.from(parts, Number), posed: 0, frame: rig.frame.map(([x, y, d]) => ({ x, y, d })) };
+        for (const c in still) T[c] = still[c].slice();
+        const engine = new Function('ARM_RIG', 'T', `const ENV = {}, reducedMotion = false, formAmount = 1;
+            ${src.slice(from, to)}
+            return { step: (dt) => updateArm(T, dt), work, get job() { return job; } };`)(rig, T);
+        const middle = (c) => {
+            const m = [0, 0, 0]; let k = 0;
+            for (let i = 0; i < n; i++) if (T.parts[i] === 7 + c) { m[0] += T.x[i]; m[1] += T.y[i]; m[2] += T.d[i]; k++; }
+            return m.map(v => v / k);
+        };
+        return { T, engine, middle };
+    };
+    const long = (T, [a, b]) => Math.hypot(T.x[a] - T.x[b], T.y[a] - T.y[b], T.d[a] - T.d[b]);
+    // The crates' size as drawn, in the box's units.
+    const size = rig.crate * Math.hypot(...rig.frame[1]);
+
+    it('bends nothing, and never pushes one crate through another', () => {
+        const { T, engine, middle } = start();
+        const was = pairs.map(p => long({ ...T, ...T.still }, p));
+        let most = 0;
+        for (let i = 0; i < 6000; i++) {
+            engine.step(1);
+            most = Math.max(most, engine.job ? engine.job.done.length : 0);
+            if (i % 20) continue;
+            pairs.forEach((p, k) => expect(Math.abs(long(T, p) - was[k])).toBeLessThan(0.02));
+            for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+                const p = middle(a), q = middle(b);
+                expect(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])).toBeGreaterThan(size * 0.98);
+            }
+        }
+        expect(most).toBeGreaterThan(6);
+    });
+
+    it('starts from the pose it is drawn in', () => {
+        const { T, engine } = start();
+        for (let i = 0; i < 48; i++) engine.step(1);
+        const off = Math.max(...Array.from(T.x, (x, i) => Math.hypot(x - T.still.x[i], T.y[i] - T.still.y[i])));
+        expect(off).toBeLessThan(0.5);
+    });
+
+    it('stops where it is, and undoes what it did, back to the start', () => {
+        const { T, engine, middle } = start();
+        const home = [0, 1, 2].map(middle);
+        while (!engine.job || engine.job.done.length < 2 || engine.job.held < 0) engine.step(1);
+        engine.work('stop');
+        for (let i = 0; i < 90; i++) engine.step(1);
+        const x = T.x.slice();
+        for (let i = 0; i < 90; i++) engine.step(1);
+        expect(T.x).toEqual(x);
+        for (let k = 0; k < 5; k++) engine.work('undo');       // more than there is to undo
+        for (let i = 0; i < 4000; i++) engine.step(1);
+        expect(engine.job).toMatchObject({ held: -1, undoing: false, stopped: true });
+        [0, 1, 2].forEach(c => middle(c).forEach((v, i) => expect(v).toBeCloseTo(home[c][i], 1)));
+        engine.work('go');
+        for (let i = 0; i < 600; i++) engine.step(1);
+        expect(engine.job.done.length).toBeGreaterThan(0);
+    });
+});
+
+describe('the face, talking', () => {
+    const lists = data('HEAD_MESH_M').split(',').map(l => l.trim().split(' ').map(Number));
+    const n = nums('HEAD_MESH_Z').length, y = nums('HEAD_MESH_XY').filter((_, i) => i % 2);
+    it('has five movements, each of real vertices', () => {
+        expect(lists.length).toBe(5);
+        for (const l of lists) {
+            expect(l.length % 4).toBe(0);
+            for (let i = 0; i < l.length; i += 4) expect(l[i]).toBeLessThan(n);
+        }
+    });
+    it('drops the chin with the jaw, and leaves the brow alone', () => {
+        const down = new Map();
+        for (let i = 0; i < lists[0].length; i += 4) down.set(lists[0][i], lists[0][i + 2]);
+        const byHeight = y.map((v, i) => [v, down.get(i) || 0]).sort((a, b) => a[0] - b[0]);
+        byHeight.slice(0, n / 4).forEach(([, d]) => expect(d).toBe(0));
+        byHeight.slice(-10).forEach(([, d]) => expect(d).toBeGreaterThan(30));
+    });
+});
+
 describe('frame pacing', () => {
     // The engine's own pacing code, run against a simulated screen.
     const from = src.indexOf('    let vsync = 16.667;');

@@ -1075,3 +1075,72 @@ test('the landing page stands without its drawings', async ({ page }) => {
     await expect(page.locator('.lp-layer-name')).toHaveCount(4);
     expect(errors).toEqual([]);
 });
+
+// The voices a browser says it has; what is spoken is kept, not heard.
+const fakeVoices = (page, voices) => page.addInitScript((list) => {
+    window.__spoken = [];
+    window.SpeechSynthesisUtterance = function (text) { this.text = text; };
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+        getVoices: () => list,
+        speak(u) { window.__spoken.push([u.text, u.voice.name]); setTimeout(() => u.onstart && u.onstart({}), 20); },
+        cancel() { window.__cancelled = (window.__cancelled || 0) + 1; },
+    } });
+}, voices);
+
+test('the face says the words of its stage, and what it is given', async ({ page }) => {
+    await fakeVoices(page, [{ name: 'Far', lang: 'en-US', localService: false }, { name: 'Near', lang: 'en-GB', localService: true }]);
+    await page.goto('/');
+    await page.waitForFunction(() => window.NeuralBG);
+    await page.evaluate(() => {
+        window.__said = [];
+        const say = window.NeuralBG.say;
+        window.NeuralBG.say = (shapes, ms) => { window.__said.push(shapes); say(shapes, ms); };
+    });
+    await toFigure(page, 5);
+    // Unasked, in silence, from its own heading.
+    await expect.poll(() => page.evaluate(() => window.__said.length), { timeout: 15000 }).toBeGreaterThan(2);
+    expect(await page.evaluate(() => [window.__said[0], CSS.highlights.has('said'), window.__spoken.length])).toEqual(['ol', true, 0]);
+    // Given something, out loud, in a voice that stays on this device.
+    await page.locator('#lp-voice-text').fill('Good map');
+    await page.locator('#lp-voice-text').press('Enter');
+    await expect(page.locator('#lp-voice button')).toHaveText('Stop');
+    expect(await page.evaluate(() => window.__spoken)).toEqual([['Good map', 'Near']]);
+    await expect.poll(() => page.evaluate(() => window.__said.at(-1))).toBe('mam');
+    await page.locator('#lp-voice button').click();
+    await expect(page.locator('#lp-voice button')).toHaveText('Say it');
+    expect(await page.evaluate(() => window.__cancelled)).toBe(1);
+});
+
+test('what the face is given goes to no far voice', async ({ page }) => {
+    await fakeVoices(page, [{ name: 'Far', lang: 'en-US', localService: false }]);
+    await page.goto('/');
+    await toFigure(page, 5);
+    await page.locator('#lp-voice-text').fill('Good map');
+    await page.locator('#lp-voice-text').press('Enter');
+    await expect(page.locator('#lp-voice button')).toHaveText('Stop');
+    await expect(page.locator('#lp-voice button')).toHaveText('Say it', { timeout: 8000 });
+    expect(await page.evaluate(() => window.__spoken)).toEqual([]);
+});
+
+test('the arm moves a crate, and can be stopped and undone', async ({ page }) => {
+    await page.goto('/');
+    const [halt, undo, says] = ['[data-do=stop]', '[data-do=undo]', '.lp-act-says'].map(s => page.locator('#lp-arm ' + s));
+    await expect(halt).toBeDisabled();
+    await toFigure(page, 7);
+    await expect(says).toHaveText('1 crate moved', { timeout: 25000 });
+    await halt.evaluate(b => b.click());
+    await expect(halt).toHaveText('Go on');
+    await undo.evaluate(b => b.click());
+    await expect(says).toHaveText('0 crates moved, stopped', { timeout: 25000 });
+    await expect(undo).toBeDisabled();
+});
+
+test('the face and the arm keep still under reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await toFigure(page, 7);
+    await expect(page.locator('#lp-arm')).toBeHidden();
+    await expect(page.locator('#lp-voice')).toBeHidden();
+    await page.waitForTimeout(1200);
+    expect(await page.evaluate(() => window.NeuralBG.job)).toBeNull();
+});

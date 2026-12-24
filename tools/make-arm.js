@@ -18,6 +18,11 @@
  *   - two links, rounded-rectangle sections tapering toward the tool;
  *   - a flange, a palm and two fingers with a knuckle, closing inward.
  *
+ * It also works: it picks crates off one stack and sets them on another. Every
+ * vertex belongs to one rigid PART (base, turret, two links, hand, two fingers,
+ * three crates) and `rig` says where the joints are, so the canvas can pose the
+ * whole figure from a few numbers. Nothing on it bends.
+ *
  * Every face is oriented OUTWARD by its part's own profile, so facing is
  * exact. A wire is at the back (depth 0) when every face beside it looks away
  * or when a nearer face covers it — the link passing behind a drum — and
@@ -42,8 +47,21 @@ const PITCH = 14;
 
 // Sections round each part. Chosen against the face's 533 vertices / 1063
 // edges, which is what the canvas has been measured to carry at parity with
-// the drawn figures before it; the arm lands at 538 / 1066.
+// the drawn figures before it; the arm lands near it, and its crates
+// bring it to 630 / 1224.
 const SEG = { base: 14, joint: 14, elbow: 12, wrist: 10, link: 10, flange: 10 };
+
+// The joints as drawn, in degrees from level, and the lengths between them.
+const REST = { upper: 70, fore: -6, tool: -62 };
+const L1 = 30, L2 = 29, SHOULDER = 22;
+// The crates and where they stand: `pads` are [degrees round from the front,
+// distance out], both inside the arm's reach and clear of the base, and far
+// enough apart on the screen to be told apart. All of them start on the first.
+const CRATE = 8, CRATES = 3;
+const PADS = [[20, 37], [-44, 37]];
+// The hand holds a crate with this much between the wrist and its middle; a
+// finger turns out this far to clear it and this far to hold it (degrees).
+const HOLD = 15.5, OPEN = 34, SHUT = 15;
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -78,8 +96,9 @@ function section(n, p = 2, phase = 0) {
 
 // ── The mesh: vertices, and faces as polygons with their triangles ──
 function mesh() {
-    const V = [], F = [];
-    const vert = (p) => { V.push(p); return V.length - 1; };
+    const V = [], F = [], P = [];
+    let part = 0;
+    const vert = (p) => { V.push(p); P.push(part); return V.length - 1; };
 
     // Loft rings along an axis. A ring is { c, u, v, w, a, b }: its centre,
     // the axis tangent there, and the two section axes scaled by a and b;
@@ -113,7 +132,28 @@ function mesh() {
             }
         }
     }
-    return { V, F, loft };
+    // A crate: a cube with each side quartered, its corners and the middles of
+    // its edges shared between the sides that meet there.
+    function crate(c, half, yaw) {
+        const seen = new Map(), co = Math.cos(yaw), si = Math.sin(yaw);
+        const at = (q) => {
+            const key = q.join();
+            if (!seen.has(key)) {
+                const [x, y, z] = mul(q, half);
+                seen.set(key, vert(add(c, [x * co - z * si, y, x * si + z * co])));
+            }
+            return seen.get(key);
+        };
+        for (const ax of [0, 1, 2]) for (const s of [-1, 1]) for (const i of [-1, 0]) for (const j of [-1, 0]) {
+            const q = (a, b) => { const o = [0, 0, 0]; o[ax] = s; o[(ax + 1) % 3] = a; o[(ax + 2) % 3] = b; return at(o); };
+            const poly = [q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1)];
+            const n = cross(sub(V[poly[1]], V[poly[0]]), sub(V[poly[3]], V[poly[0]]));
+            const cen = mul(poly.map(v => V[v]).reduce(add, [0, 0, 0]), 1 / 4);
+            if (dot(n, sub(cen, c)) < 0) poly.reverse();
+            F.push({ v: poly, tris: [[poly[0], poly[1], poly[2]], [poly[0], poly[2], poly[3]]] });
+        }
+    }
+    return { V, F, P, loft, crate, on: (k) => { part = k; } };
 }
 
 // Rings for a straight part: from c along axis u, with section axes v and w,
@@ -131,12 +171,17 @@ const inPlane = (deg) => { const r = deg * Math.PI / 180; return [Math.cos(r), M
 const perp = (u) => [-u[1], u[0], 0];
 
 function build() {
-    const { V, F, loft } = mesh();
+    const { V, F, P, loft, crate, on } = mesh();
 
     // Base, turned about y: a floor plate, a column narrowing up to a turret,
     // and the turret's top closed to a hub the shoulder sits on.
     loft(along([0, 0, 0], Y, X, Z, [
-        [0, 14], [2, 14], [2, 11.5], [4, 10], [12.5, 8.5], [12.5, 10.5], [15, 10.5], [15, 5], [15, 0],
+        [0, 14], [2, 14], [2, 11.5], [4, 10], [12.5, 8.5],
+    ]), section(SEG.base));
+    // The turret is a part of its own, because it turns on the column.
+    on(1);
+    loft(along([0, 0, 0], Y, X, Z, [
+        [12.5, 8.5], [12.5, 10.5], [15, 10.5], [15, 5], [15, 0],
     ]), section(SEG.base));
 
     // A joint is a drum on the pivot axis with a hub at either end. The hubs'
@@ -145,37 +190,43 @@ function build() {
         [-h - 1.4, 0], [-h - 1.4, hub], [-h, hub], [-h, r], [0, r],
         [h, r], [h, hub], [h + 1.4, hub], [h + 1.4, 0],
     ]), section(n));
-    const S = [0, 22, 0];
+    const S = [0, SHOULDER, 0];
+    on(2);
     joint(S, 7.5, 7.5, 3.2, SEG.joint);
 
     // The links run from drum to drum and stop inside them, so a link's open
     // ends are hidden by the drum in front (and drawn at the back). Rounded
     // rectangles (superellipse 4), thickest just past the shoulder and
     // tapering toward the tool, as a cast link is.
-    const u1 = inPlane(70), L1 = 30;                  // upper arm: 20 deg forward
+    const u1 = inPlane(REST.upper);                   // upper arm: 20 deg forward
     const E = add(S, mul(u1, L1));
     loft(along(S, u1, perp(u1), Z, [
         [4.5, 5.6, 4.6], [11, 6.0, 4.8], [18, 5.6, 4.6], [24, 5.0, 4.3], [27.5, 4.6, 4.0],
     ]), section(SEG.link, 4, 1 / 8));
+    on(3);
     joint(E, 5.8, 6, 2.6, SEG.elbow);
 
-    const u2 = inPlane(-6), L2 = 29;                  // forearm: near level
+    const u2 = inPlane(REST.fore);                    // forearm: near level
     const W = add(E, mul(u2, L2));
     loft(along(E, u2, perp(u2), Z, [
         [3.5, 4.6, 4.2], [10, 4.2, 3.9], [18, 3.7, 3.5], [26, 3.2, 3.1],
     ]), section(SEG.link, 4, 1 / 8));
+    on(4);
     joint(W, 4.0, 4.6, 1.9, SEG.wrist);
 
     // The tool points down and forward: a stepped flange, a palm, and two
     // fingers. Each finger bends at a knuckle and turns in toward the other —
     // an open hand about to close, rather than two prongs.
-    const d = inPlane(-62), dv = perp(d);
+    const d = inPlane(REST.tool), dv = perp(d);
     loft(along(W, d, dv, Z, [[2.5, 2.6], [5, 2.6], [5, 3.6], [6.5, 3.6]]), section(SEG.flange));
     const palmEnd = 9.5;
     loft(along(W, d, dv, Z, [[6.5, 5.0, 2.4], [palmEnd, 5.0, 2.4], [palmEnd, 0]]),
         section(4, Infinity, 1 / 8));
+    const roots = [];
     for (const side of [1, -1]) {
+        on(side > 0 ? 5 : 6);
         const root = add(add(W, mul(d, palmEnd)), mul(dv, side * 3.6));
+        roots.push(root);
         const knuckle = add(root, mul(d, 5.5));
         const inward = unit(add(d, mul(dv, -side * 0.55)));
         const tip = add(knuckle, mul(inward, 3.4));
@@ -185,12 +236,17 @@ function build() {
             ring(tip, inward, 0.45, 0.9), ring(tip, inward, 0, 0),
         ], section(4, Infinity, 1 / 8));
     }
-    return { V, F };
+    for (let i = 0; i < CRATES; i++) {
+        on(7 + i);
+        const a = PADS[0][0] * Math.PI / 180, r = PADS[0][1];
+        crate([r * Math.cos(a), CRATE * (i + 0.5), r * Math.sin(a)], CRATE / 2, a);
+    }
+    return { V, F, P, roots };
 }
 
 // ── Project, and give every wire its depth ──
 function arm() {
-    const { V, F } = build();
+    const { V, F, P: part, roots } = build();
     const edges = new Map();                          // edge -> the faces beside it
     F.forEach((f, fi) => f.v.forEach((a, k) => {
         const key = ekey(a, f.v[(k + 1) % f.v.length]);
@@ -252,7 +308,7 @@ function arm() {
     // Nearness to the viewer, about the middle of the figure's own depth: the
     // axis the canvas turns it on as its stage arrives.
     const zv = P.map(p => p[2]), zc = (Math.min(...zv) + Math.max(...zv)) / 2;
-    const z = zv.map(v => Math.round((v - zc) * k));
+    const z = zv.map(v => +((v - zc) * k).toFixed(1));
     const faceNormals = F.map(f => {
         const [a, b, c] = f.tris[0].map(i => V[i]);
         return view(cross(sub(b, a), sub(c, a)));
@@ -262,7 +318,17 @@ function arm() {
         return { a, b, t };
     });
     const normals = vertexNormals(wires, faceNormals, V.map((_, i) => i));
-    return { nodes, z, edges: out, depth, normals, back, faces: F.length };
+    // The model's own frame in the box: where its origin is, and one unit along
+    // each of its axes. With it the canvas can turn a joint in model space.
+    const frame = [[0, 0, 0], X, Y, Z].map((p, i) => {
+        const q = view(p);
+        return (i ? q : [q[0] - x0, q[1] - y0, q[2] - zc]).map(c => +(c * k).toFixed(4));
+    });
+    const rig = JSON.stringify({ frame, rest: REST, L1, L2, shoulder: SHOULDER,
+        roots: roots.map(q => q.slice(0, 2).map(c => +c.toFixed(3))),
+        crate: CRATE, crates: CRATES, pads: PADS, hold: HOLD, open: OPEN, shut: SHUT })
+        .replace(/"(\w+)":/g, ' $1: ').replace(/}$/, ' }');
+    return { nodes, z, edges: out, depth, normals, parts: part.join(''), rig, back, faces: F.length };
 }
 
 const fmt  = (n) => n.map(([x, y]) => `${x} ${y}`).join(' ');
