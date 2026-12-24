@@ -703,7 +703,7 @@
         map: { layers: [['ai']] },
         law: { top: 1.02, layers: [['ai', law]] },
         finance: { layers: [['ai', finance]] },
-        medicine: { top: 0.75, layers: [['ai', medicine]] },
+        medicine: { top: 0.85, layers: [['ai', medicine]] },
         speech: { layers: [['ai', speech]] },
         collect: { layers: [['bio', collect]] },
         structure: { layers: [['mid', structure]] },
