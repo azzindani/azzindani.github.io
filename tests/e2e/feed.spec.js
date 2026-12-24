@@ -778,7 +778,7 @@ test('signals and their tails stay on the wires', async ({ page }) => {
     expect(off / (on + off)).toBeLessThan(0.01);
 });
 
-// ── The landing page's 3D drawings (js/landing-3d.js) ──
+// ── The landing page's 3D drawings (js/scenes-3d.js) ──
 const stageTo = (page, i) => page.evaluate((n) => {
     const r = document.querySelectorAll('.lp-stage')[n].getBoundingClientRect();
     window.scrollTo({ top: window.scrollY + r.top + (r.height - window.innerHeight) / 2, behavior: 'instant' });
@@ -817,7 +817,7 @@ test('the drawings are drawn, and only while something in them moves', async ({ 
 test('a layer of the stack answers the pointer and the keyboard', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.lp-stack canvas')).toHaveCount(1);
-    expect(await page.evaluate(() => window.Landing3D.thread)).toBe('worker');
+    expect(await page.evaluate(() => window.Scenes3D.thread)).toBe('worker');
     await stageTo(page, 4);
     const names = page.locator('.lp-layer-name'), say = page.locator('#lp-layer-say');
     await expect(names).toHaveCount(4);
@@ -836,7 +836,7 @@ test('a layer of the stack answers the pointer and the keyboard', async ({ page 
 
 test('every drawing is drawn off the main thread, without an error', async ({ page }) => {
     const errors = [];
-    page.on('console', m => { if (/landing-3d/.test(m.text())) errors.push(m.text()); });
+    page.on('console', m => { if (/scenes-3d/.test(m.text())) errors.push(m.text()); });
     await page.goto('/');
     await expect(page.locator('.lp-dia canvas')).toHaveCount(7);
     // The signals are placed by what the worker sends back, so they show it drew.
@@ -847,7 +847,7 @@ test('every drawing is drawn off the main thread, without an error', async ({ pa
     }
     await page.locator('#lp-explode').click();
     await page.waitForTimeout(1200);
-    expect(await page.evaluate(() => window.Landing3D.thread)).toBe('worker');
+    expect(await page.evaluate(() => window.Scenes3D.thread)).toBe('worker');
     expect(errors).toEqual([]);
 });
 
@@ -877,6 +877,109 @@ test('the stack comes apart and goes back together', async ({ page }) => {
     await button.click();
     await stageTo(page, 7);
     await expect(button).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Home is there for a visit that began on another page', async ({ page }) => {
+    for (const r of ['projects', 'collections', 'post/covid-19-detection']) {
+        await page.goto('about:blank');
+        await page.goto('/#/' + r);
+        await expect(page.locator('h1').first()).toBeVisible();
+        await page.locator('#nav-tabs .nav-tab[data-tab="home"]').click();
+        await expect(page.locator('.lp-hero h1')).toBeVisible();
+        await expect(page.locator('.lp-stage').nth(1)).toBeVisible();
+    }
+});
+
+// ── The content pages' drawings ──
+const mapSpot = async (page) => {
+    const m = await page.locator('.art-map').boundingBox();
+    for (let y = 0.06; y < 0.7; y += 0.04) {
+        await page.mouse.move(m.x + m.width / 2, m.y + m.height * y);
+        await page.waitForTimeout(60);
+        if (await page.locator('.map-say a').count()) return true;
+    }
+    return false;
+};
+
+test('a block on the map is an entry: pointing names it, clicking opens it', async ({ page }) => {
+    await page.goto('/#/projects');
+    await expect(page.locator('.art-map canvas')).toHaveCount(1);
+    await expect(page.locator('.map-name').first()).toHaveText(/^20\d\d$/);
+    await expect(page.locator('.map-name', { hasText: 'Datasets' })).toHaveCount(1);
+    await page.waitForTimeout(1800);
+    expect(await mapSpot(page)).toBe(true);
+    const link = page.locator('.map-say a'), href = await link.getAttribute('href');
+    const posts = await page.evaluate(() => fetch('content/posts.json').then(r => r.json()).then(j => j.posts || j));
+    expect(posts.find(p => `#/post/${p.slug}` === href).title).toBe(await link.textContent());
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page).toHaveURL(new RegExp(href.replace(/[/#]/g, '\\$&') + '$'));
+});
+
+test('every subject has a drawing, made off the main thread without an error', async ({ page }) => {
+    const errors = [];
+    page.on('console', m => { if (/scenes-3d/.test(m.text())) errors.push(m.text()); });
+    page.on('pageerror', e => errors.push(e.message));
+    const seen = new Set();
+    for (const r of ['tag/legal', 'tag/finance', 'category/healthcare-ai', 'category/audio', 'category/agents', 'category/mcp', 'tag/automation',
+        'category/computer-vision', 'tag/rag', 'collection/folio', 'category/models', 'category/datasets', 'collections', 'blog']) {
+        await page.goto('/#/' + r);
+        const art = page.locator('.has-art .art');
+        await expect(art.locator('canvas')).toHaveCount(1);
+        seen.add(await art.getAttribute('data-scene'));
+    }
+    expect(seen.size).toBe(13);
+    await page.waitForTimeout(1200);
+    expect(await page.evaluate(() => window.Scenes3D.thread)).toBe('worker');
+    expect(errors).toEqual([]);
+});
+
+test('a filter leaves its own blocks lit, and a row lights the block it is', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.__lit = [];
+        const own = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (m, ...a) { if (m && m.args && m.args[1] === 'light') window.__lit.push(m.args[2]); return own.call(this, m, ...a); };
+    });
+    await page.goto('/#/projects');
+    await expect(page.locator('.art-map canvas')).toHaveCount(1);
+    const last = () => page.evaluate(() => window.__lit[window.__lit.length - 1]);
+    await page.locator('.feed-tab[data-type="model"]').click();
+    const n = +(await page.locator('.feed-tab[data-type="model"] .feed-tab-count').textContent());
+    expect((await last())[1].length).toBe(n);
+    await page.locator('.feed-item').nth(1).hover();
+    await page.mouse.move(400, 700);
+    await page.locator('.feed-item').nth(1).hover();
+    expect((await last())[0].length).toBe(1);
+});
+
+test('content pages stand without their drawings', async ({ page }) => {
+    await page.route(/scenes-3d\.js/, r => r.abort());
+    for (const r of ['projects', 'collections', 'tag/legal']) {
+        await page.goto('/#/' + r);
+        await expect(page.locator('.feed-item, .collection-card').first()).toBeVisible();
+    }
+});
+
+test('a deck asked for as a post opens in the viewer', async ({ page }) => {
+    await page.goto('/#/post/what-is-mcp-red-accent');
+    await expect(page).toHaveURL(/#\/pdf\/what-is-mcp-red-accent$/);
+    await expect(page.locator('.pdf-viewer-title')).toBeVisible();
+});
+
+test('a page whose library never arrives says so instead of spinning', async ({ page }) => {
+    await page.route(/marked@/, r => r.abort());
+    for (const r of ['post/covid-19-detection', 'docs']) {
+        await page.goto('/#/' + r);
+        await expect(page.locator('h1')).toHaveText("This page couldn't load");
+    }
+});
+
+test('a README is never shown unchecked', async ({ page }) => {
+    await page.route(/dompurify/, r => r.abort());
+    await page.route(/raw\.githubusercontent\.com/, r => r.fulfill({ body: '# Hi\n\n<img id="planted" src="x">' }));
+    await page.goto('/#/post/vera');
+    await expect(page.locator('h1')).toHaveText("This page couldn't load");
+    await expect(page.locator('#planted')).toHaveCount(0);
 });
 
 test('the slider picks which of the four fits, by hand, key or click', async ({ page }) => {
@@ -910,7 +1013,7 @@ test('a click on the open page sends a wave through the mesh, and a click on a c
 test('the landing page stands without its drawings', async ({ page }) => {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.route(/landing-3d\.js/, r => r.abort());
+    await page.route(/scenes-3d\.js/, r => r.abort());
     await page.goto('/');
     await stageTo(page, 6);
     await page.locator('.lp-beats-4 .lp-beat').nth(3).click();

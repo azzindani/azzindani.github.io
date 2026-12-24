@@ -658,6 +658,47 @@ body.boot-route #landing { display: none; }
     outline-offset: 2px;
 }
 
+/* A drawing beside a page's opening (js/scenes-3d.js; setupArt, setupMap). Its box
+   has its size from the start, so nothing moves when the drawing arrives. */
+.has-art { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; align-items: center; }
+.art {
+    position: relative;
+    width: 270px;
+    height: 206px;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.art.is-held { cursor: grabbing; }
+.art-map { width: 460px; height: 290px; }
+.art-map.is-on { cursor: pointer; }
+.map-name {
+    position: absolute;
+    top: 0;
+    left: 0;
+    font-size: 0.74rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: var(--color-text-secondary);
+    opacity: 0;
+    pointer-events: none;
+}
+.map-say { margin-top: 18px; min-height: 3.1em; max-width: 44ch; font-size: 0.92rem; line-height: 1.55; color: var(--color-text-secondary); }
+.map-say a { display: block; font-weight: 650; }
+.map-say .feed-kind { margin-right: 10px; }
+.page-head.has-art { margin-bottom: 24px; }
+.post-header .art { width: 230px; height: 180px; }
+@media (max-width: 760px) {
+    .page-head.has-art { grid-template-columns: minmax(0, 1fr); row-gap: 4px; margin-bottom: 16px; }
+    .art { justify-self: center; height: 180px; }
+    .art-map { width: 100%; max-width: 440px; height: clamp(170px, 53vw, 280px); }
+    .post-header .art { display: none; }
+    .post-header.has-art { display: block; }
+    .map-say { min-height: 0; margin-top: 12px; }
+}
+@media (max-width: 380px) { .map-name { font-size: 0.62rem; } }
+
 /* A list of entries: what each is on the left, what it does on the right. */
 .row-list { border-top: 1px solid var(--color-border); }
 .row {
@@ -1175,6 +1216,7 @@ article.feed-item {
 }
 
 .post-content {
+    overflow-wrap: break-word;   /* a long path in a README pushed a 320px phone sideways */
     font-size: 1.1rem;
     line-height: 1.8;
     color: var(--color-text);
@@ -3320,16 +3362,16 @@ body.cmd-open { overflow: hidden; }
 /* Four over three lines of words each: the drawing gives way on a short screen. */
 .lp-beats-4 .lp-dia { max-width: min(300px, 22vh); margin-bottom: 10px; }
 
-/* ── The 3D drawings ── (js/landing-3d.js; sceneBox and LANDING_STACK in js/app.js)
+/* ── The 3D drawings ── (js/scenes-3d.js; sceneBox and LANDING_STACK in js/app.js)
    A canvas that is drawn only when something in it moves, and over it an SVG
    that carries the signals, on a layer of its own so that a travelling dash
    never touches the canvas. */
 .lp-dia { position: relative; width: 100%; max-width: 300px; aspect-ratio: 1.36; margin: 0 0 16px -4px; }
 .lp-beats-4 .lp-dia { aspect-ratio: 1.16; }
-:is(.lp-dia, .lp-stack) :is(canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-:is(.lp-dia, .lp-stack) svg { overflow: visible; will-change: transform; }
+:is(.lp-dia, .lp-stack, .art) :is(canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+:is(.lp-dia, .lp-stack, .art) svg { overflow: visible; will-change: transform; }
 /* One dash on a path of length 100, parked before its start. */
-:is(.lp-dia, .lp-stack) .sig {
+:is(.lp-dia, .lp-stack, .art) .sig {
     fill: none;
     stroke: var(--color-text);
     stroke-width: 3;
@@ -3342,7 +3384,7 @@ body.cmd-open { overflow: hidden; }
 .sig.d1 { animation-delay: 0.8s; }
 .sig.d2 { animation-delay: 1.6s; }
 .sig.late { animation-name: lp-run-late; animation-duration: 3.6s; }
-.is-live :is(.lp-dia, .lp-stack) .sig { animation-play-state: running; }
+.is-live :is(.lp-dia, .lp-stack) .sig, .art.is-live .sig { animation-play-state: running; }
 @keyframes lp-run {
     0% { stroke-dashoffset: 8; opacity: 1; }
     90%, 100% { stroke-dashoffset: -100; opacity: 1; }

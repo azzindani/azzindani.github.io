@@ -114,7 +114,7 @@ Two details worth keeping:
 ├── js/
 │   ├── app.js              # Router, content service, pages, admin, editor.
 │   ├── neural-bg.js        # Canvas-based 3D neural network background.
-│   └── landing-3d.js       # The landing page's eight 3D drawings (landing only).
+│   └── scenes-3d.js       # The 3D drawings: landing stages 2/4/6, content page heads.
 ├── content/
 │   ├── posts.json          # Post manifest (single source of truth).
 │   └── posts/              # Markdown post files referenced by manifest.
@@ -228,7 +228,9 @@ returns to `/`. It used to be rendered by `renderLandingPage`, which awaited the
 | headline visible | ~1.55s | ~0.74s |
 
 - **An inline script at the top of `<body>`** adds `on-landing` or `boot-route`,
-  so a direct link to another route never flashes the hero.
+  so a direct link to another route never flashes the hero. `renderLandingPage` takes
+  `boot-route` off again: it was left on, and Home was blank for anyone who had
+  arrived on any other page.
 - **Nothing on the page may wait for the mesh.** `renderLandingPage` is not
   async; the mesh activates and takes the current phase when it arrives. Two
   e2e tests block the scripts to hold this.
@@ -908,9 +910,11 @@ capture the actual page, at the actual stage, after the phase has settled.
 
 ### The 3D drawings (stages 2, 4 and 6)
 
+(The same engine draws the content pages' heads: see "Page components".)
+
 The owner asked for "layered things or design or illustration", then "make the
 illustration very detailed and 3d", then something to do with the mouse, and "dont
-forget 120" Hz. `js/landing-3d.js` is a small 3D engine and the eight scenes it
+forget 120" Hz. `js/scenes-3d.js` is a small 3D engine and the eight scenes it
 draws: a cell pair three times over (stage 2), the four-plate stack (stage 4) and
 the four ways of working (stage 6).
 
@@ -937,9 +941,9 @@ the four ways of working (stage 6).
   drawings; opening and closing the exploded view over and over, 6 to 7. A scroll
   through the whole page costs what it did before (7.7-8.1 against 8.8).
 - **An error in the worker looks like nothing at all**: the page takes over and draws, at
-  one long frame's cost. It is logged as `landing-3d: ...`, and an e2e test fails if the
+  one long frame's cost. It is logged as `scenes-3d: ...`, and an e2e test fails if the
   drawings have left the worker once all of them have been seen.
-- **Loaded after `load`, by the landing route only** (`LibLoader.loadScenes`). The page
+- **Loaded after `load`** (`LibLoader.loadScenes`), and on a content page once it has rendered. The page
   is complete without it: words, names and slider all work with the file blocked.
 
 What can be done with them:
@@ -1698,8 +1702,24 @@ straight on the mesh with wires through them.
   at the sides so the neurons show in the margins. Not a mask: a column runs to
   15,000px and a mask that tall is a layer that tall. Not `backdrop-filter`. The
   footer has no top margin on these routes, or the scrim's end shows as an edge.
-- **`pageHead({ back, kicker, title, sub })`** opens the pages. `sub` is HTML,
-  the rest is escaped.
+- **`pageHead({ back, kicker, title, sub, art })`** opens the pages. `sub` is HTML,
+  the rest is escaped. `art` is a drawing beside the words (below them on a phone),
+  in a box that has its size from the start, so nothing moves when it arrives.
+- **Projects, Blog and Collections open on a MAP: one block per entry**, never a
+  sample. The shape and colour are the format's (the feed's own dots), a pile is a
+  cell. `mapOf` gives time one side (years, or quarters when all fall in two years) and
+  the other to formats on Projects, collections on Blog; Collections has a pile each.
+  Pointing at a block names it as a link, a click opens it, a tap only names it. The
+  feed's filters and search dim the rest (`showOnMap`), and a row lights its own block.
+  Its blocks must stay in the order of `keys`, which is how one is told from another.
+- **Narrower pages open on a scene about their subject** (`ART`, `artFor`: first match
+  wins, `code` when nothing does). A tag, topic or collection is judged by its own name
+  first, then by what most of it is. Add a subject by adding words to `ART`; a new scene
+  goes in `SCENES`. A post with a cover has no scene, and no post has one on a phone.
+- **They are decoration to a screen reader and to a page with the file blocked**: the
+  list below says everything they do. Drawn from the worker, only when something moves.
+  Main-thread time a frame with the pointer over the Projects map, 4x CPU, 1440x900:
+  4.1ms (1.5 without a map); scrolling 1.9 either way, on a phone 1.4 either way.
 - **`postFormat(p)` says what an entry IS** (code, dataset, model, article, slides,
   doc). Badges, the feed's filters and the counts ("21 datasets") all use it. Every
   project used to say REPO, and Blog offered a Repos filter that matched nothing.
@@ -1710,7 +1730,13 @@ straight on the mesh with wires through them.
 - **A collection is numbered only when its posts carry `order`** (`isSeries`).
   Otherwise it is a set, newest first.
 - **Something missing goes to `renderNotFound(slug, 'Post')`**, which shows "couldn't
-  load" instead when the manifest itself failed (`ContentService.failed`).
+  load" instead when the manifest itself failed (`ContentService.failed`). A post that
+  IS in the manifest but whose text or library did not arrive goes to `renderOffline`,
+  with a Try again button: it used to spin for ever, or be called missing.
+- **`/post/<slug>` of a deck goes to `/pdf/<slug>`.** It has no text of its own and used
+  to be called missing.
+- **A README is never shown without DOMPurify.** It used to be put in unchecked when the
+  library failed to load. Without highlight.js the code is shown plain.
 - **A page that waits for something must check it is still wanted** (`left` in
   `renderPostPage` and `renderFeedPage`). A slow README drew itself over the next page.
 - **Related posts** are scored: same collection, then topic, then shared tags.

@@ -117,20 +117,185 @@ function renderOffline() {
     Head.set({ title: 'Couldn\'t load' });
     document.getElementById('app').innerHTML = `
     <div class="page not-found">
-        ${pageHead({ title: 'This page couldn\'t load', sub: 'The list of posts didn\'t arrive. Check the connection and try again.' })}
+        ${pageHead({ title: 'This page couldn\'t load', sub: 'Something it needs didn\'t arrive. Check the connection and try again.' })}
         <div class="not-found-actions"><button type="button" class="btn btn-primary" onclick="location.reload()">Try again</button></div>
     </div>`;
 }
 
 // The opening of every page but the landing one: where back goes, what kind of
 // page this is, its name, one line. `sub` is HTML; the rest is escaped here.
-function pageHead({ back, kicker, title, sub }) {
-    return `<header class="page-head">
+// it is, its name, and `art`: a drawing to its right (artBox, mapBox).
+function pageHead({ back, kicker, title, sub, art }) {
+    return `<header class="page-head${art ? ' has-art' : ''}">
+        ${art ? '<div class="page-head-words">' : ''}
         ${back ? `<a href="${back.href}" class="post-back">${ICON.chevronLeft} ${Utils.escapeHtml(back.label)}</a>` : ''}
         ${kicker ? `<p class="page-kicker">${Utils.escapeHtml(kicker)}</p>` : ''}
         <h1>${Utils.escapeHtml(title)}</h1>
         ${sub ? `<p class="page-sub">${sub}</p>` : ''}
+        ${art ? `${art.say || ''}</div>${art.box}` : ''}
     </header>`;
+}
+
+// ── The content pages' drawings ── (js/scenes-3d.js)
+//
+// Two kinds. A MAP, on Projects, Blog and Collections, has one block for every
+// entry the page lists: point at one for its name, click to open it. An ART box, on
+// everything narrower, is one of the engine's scenes, picked by what the entries
+// are about. Both turn when dragged. Neither carries anything the page does not
+// also say in words, so both are hidden from screen readers and nothing waits for them.
+
+// First match wins: what a thing is about says more than what kind of file it is.
+const ART = [
+    ['law', ['legal', 'legislation', 'regulation', 'regulations', 'case-law', 'law', 'legal-corpora', 'id-legal-rag']],
+    ['finance', ['finance', 'stock-market', 'financial-statements', 'stock-exchange-pipeline']],
+    ['medicine', ['healthcare-ai', 'medical-imaging', 'medical', 'biomedical', 'chemistry', 'cv-medical-imaging']],
+    ['speech', ['audio', 'speech', 'speech-recognition', 'tts']],
+    ['agent', ['agents']],
+    ['agentic', ['mcp', 'mcp-tools', 'mcp-explained']],
+    ['automation', ['automation', 'power-automate', 'excel', 'office', 'web-scraping']],
+    ['check', ['computer-vision', 'ocr', 'facial-recognition', 'image']],
+    ['structure', ['rag', 'retrieval', 'embeddings', 'knowledge-graph']],
+    ['deck', ['pdf', 'doc', 'docs', 'site-guide', 'design', 'folio']],
+    ['network', ['model', 'models', 'machine-learning', 'deep-learning', 'nlp', 'llm', 'fine-tuning', 'learning-journey']],
+    ['collect', ['dataset', 'datasets', 'data-engineering', 'data-science', 'data-analytics']],
+];
+const artFor = (words) => (ART.find(([, about]) => about.some(w => words.includes(w))) || ['code'])[0];
+// A list's own name first; failing that, what most of it is.
+function artForList(slug, posts) {
+    const named = artFor([slug]);
+    if (named !== 'code') return named;
+    const n = {};
+    posts.forEach(p => { const a = artForPost(p); n[a] = (n[a] || 0) + 1; });
+    return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || 'code';
+}
+const artForPost = (p) => artFor([...(p.tags || []), p.category, p.collection, postFormat(p)]);
+const artBox = (scene) => ({ box: `<div class="art" data-scene="${scene}" aria-hidden="true"></div>` });
+
+// A drawing that comes alive in view, leans after the pointer and can be dragged.
+// `opts` is Scenes3D.mount's; `on` may hold ready(scene), over(x, y, tap) and
+// press(x, y). Resolves to nothing: a page never waits for it.
+function setupArt(host, opts = {}, on = {}) {
+    if (!host || !host.clientWidth) return;       // a phone does without some of them
+    let gone = false, scene = null, id = null, x = 0, moved = 0, trail = [], inside = false;
+    const head = host.closest('header') || host;
+    const at = (e) => { const b = host.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    const seen = new IntersectionObserver(([e]) => {
+        if (scene && e.isIntersecting) scene.enter();
+        host.classList.toggle('is-live', e.isIntersecting);
+    }, { threshold: 0.15 });
+    LibLoader.loadScenes().then(lib => {
+        if (!lib || gone) return;
+        scene = lib.mount(host, host.dataset.scene, opts);
+        seen.observe(host);
+        if (on.ready) on.ready(scene);
+    });
+    const down = (e) => {
+        if (id !== null || e.button || !scene) return;
+        id = e.pointerId; x = e.clientX; moved = 0; trail = [[e.timeStamp, x]];
+        if (e.pointerType === 'mouse') e.preventDefault();
+    };
+    const move = (e) => {
+        if (!scene) return;
+        if (id === null) {
+            if (e.pointerType !== 'mouse' || !(e.target instanceof Node)) return;
+            const near = head.contains(e.target), b = host.getBoundingClientRect();
+            scene.leanBy(near ? (b.left + b.width / 2 - e.clientX) / window.innerWidth * 1.4 : 0);
+            // Told once on the way out: the rows below light blocks of their own.
+            const was = inside;
+            inside = host.contains(e.target);
+            if (on.over && (inside || was)) on.over(...(inside ? at(e) : [-1, -1]));
+            return;
+        }
+        if (e.pointerId !== id) return;
+        const dx = e.clientX - x;
+        x = e.clientX;
+        trail.push([e.timeStamp, x]);
+        while (trail.length > 2 && e.timeStamp - trail[0][0] > 100) trail.shift();
+        const was = moved;
+        moved += Math.abs(dx);
+        if (moved < 6) return;
+        if (was < 6) { scene.hold(true); host.classList.add('is-held'); if (on.over) on.over(-1, -1); }
+        scene.turn(-dx / host.clientWidth * 3);
+    };
+    const end = (e) => {
+        if (e.pointerId !== id) return;
+        id = null;
+        host.classList.remove('is-held');
+        if (moved >= 6) {
+            const [a, z] = [trail[0], trail[trail.length - 1]];
+            scene.hold(false, z[0] > a[0] && e.timeStamp - z[0] < 60 ? -(z[1] - a[1]) / host.clientWidth * 3 / (z[0] - a[0]) * 16.667 : 0);
+        } else if (e.type === 'pointerup') {
+            if (e.pointerType === 'mouse') { if (on.press) on.press(...at(e)); } else if (on.over) on.over(...at(e));
+        }
+    };
+    host.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move, { passive: true });
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    Cleanup.add(() => {
+        gone = true;
+        seen.disconnect();
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        if (scene) scene.drop();
+    });
+}
+
+// Where each entry stands: time along one side, newest first, and `laneOf` along
+// the other, the fullest at the back. Years, or quarters when there are few years.
+function mapOf(posts, laneOf) {
+    const years = posts.map(p => +p.date.slice(0, 4)), byYear = Math.max(...years) - Math.min(...years) > 1;
+    const when = (p) => { const y = +p.date.slice(0, 4); return byYear ? y : y * 4 + Math.floor((p.date.slice(5, 7) - 1) / 3); };
+    const last = Math.max(...posts.map(when)), cols = last - Math.min(...posts.map(when)) + 1;
+    const n = {};
+    posts.forEach(p => { n[laneOf(p)] = (n[laneOf(p)] || 0) + 1; });
+    let lanes = Object.keys(n).sort((a, b) => n[b] - n[a]);
+    lanes = lanes.filter(l => l !== 'Other');
+    if (lanes.length > 4 || n.Other) lanes = [...lanes.slice(0, 3), 'Other'];
+    // Oldest first, so that the newest lies on top of its pile.
+    const order = posts.slice().sort((a, b) => a.date.localeCompare(b.date));
+    return {
+        cols, lanes: lanes.length, posts: order,
+        items: order.map(p => ({ col: last - when(p), lane: Math.max(0, lanes.includes(laneOf(p)) ? lanes.indexOf(laneOf(p)) : lanes.length - 1), shape: postFormat(p) })),
+        words: [...Array.from({ length: cols }, (_, i) => byYear ? `${last - i}` : `Q${(last - i) % 4 + 1} ${Math.floor((last - i) / 4)}`), ...lanes],
+    };
+}
+const MAP_REST = `Each block is one entry. ${window.matchMedia('(hover: hover)').matches ? 'Point at one, or drag to turn.' : 'Tap one to see it.'}`;
+const mapBox = (map) => ({
+    say: `<p class="map-say">${MAP_REST}</p>`,
+    box: `<div class="art art-map" data-scene="map" aria-hidden="true">${(map.words || []).map(w => `<span class="map-name">${Utils.escapeHtml(w)}</span>`).join('')}</div>`,
+});
+// `keys` names each block, and blocks may share one; `about(key)` is { href, title,
+// side }; `keyOf(row)` is the key of a row of `list`, whose blocks light with it.
+// Returns show(keys): only these are what was asked for, or null for all.
+function setupMap(map, { keys, about, list, row, keyOf }) {
+    const host = document.querySelector('.art-map'), say = document.querySelector('.map-say');
+    let scene = null, lit = null, only = null;
+    const with_ = (k) => keys.flatMap((q, i) => q === k ? [i] : []);
+    const draw = () => { if (scene) scene.light(lit === null ? [] : with_(lit), only && keys.flatMap((k, i) => only.has(k) ? [i] : [])); };
+    const pick = (k, tell = true) => {
+        if (k === lit) return;
+        lit = k;
+        draw();
+        if (!tell) return;
+        const a = k === null ? null : about(k);
+        host.classList.toggle('is-on', !!a);
+        // It stays when the pointer moves off, so that its link can be reached.
+        if (a) say.innerHTML = `<a href="${a.href}">${Utils.escapeHtml(a.title)}</a> <span>${a.side}</span>`;
+    };
+    const under = (x, y) => { const i = x < 0 || !scene ? -1 : scene.block(x, y); return i < 0 ? null : keys[i]; };
+    const names = [...host.querySelectorAll('.map-name')];
+    setupArt(host, { map: { ...map, names, side: names.length ? [34, map.right || 46, 0] : null } }, {
+        ready: (s) => { scene = s; draw(); },
+        over: (x, y) => pick(under(x, y)),
+        press: (x, y) => { const k = under(x, y); if (k !== null) window.location.hash = about(k).href; },
+    });
+    if (list) {
+        list.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') { const r = e.target.closest(row); pick(r ? keyOf(r) : null, false); } });
+        list.addEventListener('pointerleave', () => pick(null, false));
+    }
+    return (some) => { only = some && new Set(some); draw(); };
 }
 
 // Inline SVG glyphs replacing unicode arrows so the typography stays
@@ -243,8 +408,8 @@ const LibLoader = {
         this._scenes = new Promise((resolve) => {
             const add = () => {
                 const s = document.createElement('script');
-                s.src = 'js/landing-3d.js';
-                s.onload = () => resolve(window.Landing3D || null);
+                s.src = 'js/scenes-3d.js';
+                s.onload = () => resolve(window.Scenes3D || null);
                 s.onerror = () => resolve(null);
                 document.body.appendChild(s);
             };
@@ -263,7 +428,7 @@ const LibLoader = {
             const s = document.createElement('script');
             s.src = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js';
             s.onload = () => resolve(window.hljs);
-            s.onerror = reject;
+            s.onerror = () => resolve(null);   // code without colours is still code
             document.head.appendChild(s);
         });
         return this._hljs;
@@ -1077,6 +1242,10 @@ async function renderFeedPage(opts = {}) {
         : kindFilter === 'blog' ? 'Blog'
         : 'Latest';
 
+    const map = scopedPosts.length ? mapOf(scopedPosts, kindFilter === 'blog'
+        ? p => p.collection ? Utils.titleCase(p.collection) : 'Other' : p => FORMATS[postFormat(p)].many) : null;
+    if (map && kindFilter === 'blog') map.right = 88;
+
     app.innerHTML = `
     <div class="feed-layout">
         <div class="feed-page">
@@ -1085,6 +1254,7 @@ async function renderFeedPage(opts = {}) {
                 sub: kindFilter === 'project' ? 'Datasets, models and tools, each one published where it can be checked.'
                     : kindFilter === 'blog' ? 'Write-ups on automation, data and the work behind them.'
                     : 'Recent posts and projects.',
+                art: map && mapBox(map),
             })}
             ${featuredHtml}
             <div class="feed-filter-bar" id="feed-filter-bar">
@@ -1111,6 +1281,13 @@ async function renderFeedPage(opts = {}) {
         row.style.display = isFiltering ? 'none' : '';
     }
 
+    const bySlug = new Map(scopedPosts.map(p => [p.slug, p]));
+    const showOnMap = map ? setupMap(map, {
+        keys: map.posts.map(p => p.slug),
+        about: (k) => { const p = bySlug.get(k); return { href: postHref(p), title: p.title, side: `${kindLabel(p)} ${Utils.formatDate(p.date)}` }; },
+        list: document.getElementById('feed-list'), row: '.feed-item', keyOf: (r) => r.id.slice(5),
+    }) : () => {};
+
     let filtered = [...scopedPosts];
     const wanted = Router.query.get('type');
     let currentType = formats.includes(wanted) ? wanted : 'all';
@@ -1136,6 +1313,7 @@ async function renderFeedPage(opts = {}) {
             t.setAttribute('aria-pressed', on);
         });
         if (resetPage) syncUrl();
+        showOnMap(filtered.length < scopedPosts.length ? filtered.map(p => p.slug) : null);
         renderPage();
         toggleFeatured();
     }
@@ -1288,7 +1466,7 @@ const LANDING_STAGES = 9;
 const LANDING_HERO = (document.querySelector('.lp-hero') || {}).outerHTML || '';
 
 // The page's drawings are 3D scenes, plates one over another with solid things on
-// them, drawn by js/landing-3d.js once the page is up. All of it is decoration
+// them, drawn by js/scenes-3d.js once the page is up. All of it is decoration
 // beside words that say the same thing: until it arrives, or if it never does,
 // each is an empty box of the right size.
 // Stage 2 is the SAME connection three times, so what differs is the argument.
@@ -1537,6 +1715,9 @@ function setupLandingSlider() {
 
 function renderLandingPage() {
     Head.set({ title: '', description: CONFIG.siteDescription });
+    // Set by index.html when the visit began on another page, to hide the static
+    // hero until that page drew. Left on, it hides the whole landing page.
+    document.body.classList.remove('boot-route');
 
     const app = document.getElementById('app');
     // The static hero is already on screen on a first visit. Replacing it
@@ -3226,26 +3407,30 @@ function initInlinePdfs() {
 
 async function renderPostPage({ slug }) {
     const app = document.getElementById('app');
-    app.innerHTML = '<div class="post-view"><div class="loading-state"><div class="spinner"></div></div></div>';
+    app.innerHTML = '<div class="post-layout"><div class="post-view"><div class="loading-state"><div class="spinner"></div></div></div></div>';
 
     // A README can take seconds. If the reader has moved on by then, this page must
     // not draw itself over the one they are on.
     let left = false;
     Cleanup.add(() => { left = true; });
 
+    // A deck has no words of its own here: its page is the viewer. Asked for as a
+    // post, it used to be called missing.
+    const entry = (await ContentService.getPosts(true)).find(p => p.slug === slug);
+    if (left) return;
+    if (!entry) return renderNotFound(slug, 'Post');
+    if (entry.type === 'pdf' && !entry.file) { window.location.replace(postHref(entry)); return; }
+
     const post = await ContentService.getPost(slug);
     if (left) return;
-    if (!post) {
-        renderNotFound(slug, 'Post');
-        return;
-    }
+    if (!post) return renderOffline();
 
     // Load highlight.js
     const hljs = await LibLoader.loadHighlightJs();
 
     // Configure marked with YouTube auto-embed, heading anchors, mermaid, tables
     const tocItems = [];
-    await configureMarked({ hljs, tocItems, slug });
+    try { await configureMarked({ hljs, tocItems, slug }); } catch (e) { if (!left) renderOffline(); return; }
 
     if (left) return;
 
@@ -3284,7 +3469,9 @@ async function renderPostPage({ slug }) {
                 FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form'],
             });
         } catch (e) {
-            console.warn('DOMPurify failed to load; falling back to unsanitized render');
+            // Never shown unchecked: what a README holds is not ours to trust.
+            if (!left) renderOffline();
+            return;
         }
     }
     const htmlContent = dropRepeatedTitle(await MathExtractor.render(rawHtml), post.title);
@@ -3379,7 +3566,8 @@ async function renderPostPage({ slug }) {
     app.innerHTML = `
         <div class="post-layout">
             <article class="post-view">
-                <div class="post-header">
+                <header class="post-header${post.image ? '' : ' has-art'}">
+                    <div class="page-head-words">
                     <a href="${feedOf(post).href}" class="post-back">${ICON.chevronLeft} ${feedOf(post).label}</a>
                     <h1 class="post-title">${Utils.escapeHtml(post.title)}</h1>
                     <div class="post-meta-bar">
@@ -3390,7 +3578,9 @@ async function renderPostPage({ slug }) {
                     </div>
                     ${isRepo ? `<p class="post-lead">${Utils.escapeHtml(post.description || '')}</p>
                     <a href="${Utils.escapeHtml(post.repo)}" class="btn btn-primary btn-sm post-source" target="_blank" rel="noopener noreferrer">Open on ${repoHost(post.repo)} ${ICON.external}</a>` : ''}
-                </div>
+                    </div>
+                    ${post.image ? '' : artBox(artForPost(post)).box}
+                </header>
                 ${coverHtml}
                 ${mediaHtml}
                 <div class="post-content">${htmlContent}</div>
@@ -3404,6 +3594,7 @@ async function renderPostPage({ slug }) {
         ${tocItems.length > 2 ? '<button class="toc-mobile-toggle" type="button" id="toc-mobile-toggle" aria-label="Show table of contents">Contents</button>' : ''}
     `;
     document.body.classList.toggle('has-toc', tocItems.length > 2);
+    setupArt(app.querySelector('.art'));
 
     // Wire copy-link button
     const copyBtn = document.getElementById('post-share-copy');
@@ -4378,14 +4569,19 @@ async function renderCollectionsIndex() {
         groups.get(p.collection).push(p);
     });
     const rows = [...groups].sort((a, b) => b[1].length - a[1].length);
+    // One pile each, the biggest at the back.
+    const cols = Math.ceil(Math.sqrt(rows.length)), lanes = Math.ceil(rows.length / (cols || 1));
+    const cells = Array.from({ length: cols * lanes }, (_, i) => [i % cols, Math.floor(i / cols)]).sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+    const blocks = rows.flatMap(([name, list], i) => list.map(p => ({ name, col: cells[i][0], lane: cells[i][1], shape: postFormat(p) })));
+    const map = rows.length ? { cols, lanes, items: blocks.map(({ col, lane, shape }) => ({ col, lane, shape })) } : null;
 
     app.innerHTML = `
         <div class="page">
-            ${pageHead({ title: 'Collections', sub: rows.length ? sub : 'No collections yet. Add a <code>collection</code> field to a post to start one.' })}
+            ${pageHead({ title: 'Collections', sub: rows.length ? sub : 'No collections yet. Add a <code>collection</code> field to a post to start one.', art: map && mapBox(map) })}
             <div class="row-list">
                 ${rows.map(([name, list]) => {
                     sortCollection(list);
-                    return `<a class="collection-card row" href="#/collection/${encodeURIComponent(name)}">
+                    return `<a class="collection-card row" data-name="${Utils.escapeHtml(name)}" href="#/collection/${encodeURIComponent(name)}">
                         <span class="row-side">${countOf(list)}</span>
                         <span class="row-main">
                             <h2>${Utils.escapeHtml(Utils.titleCase(name))}</h2>
@@ -4395,6 +4591,11 @@ async function renderCollectionsIndex() {
                 }).join('')}
             </div>
         </div>`;
+    if (map) setupMap(map, {
+        keys: blocks.map(b => b.name),
+        about: (k) => ({ href: `#/collection/${encodeURIComponent(k)}`, title: Utils.titleCase(k), side: countOf(groups.get(k)) }),
+        list: app.querySelector('.row-list'), row: '.row', keyOf: (r) => r.dataset.name,
+    });
 }
 
 async function renderCollectionDetail({ slug }) {
@@ -4410,7 +4611,7 @@ async function renderCollectionDetail({ slug }) {
     Head.set({ title: name, description: `${name}: ${sub}` });
     renderListPage({
         back: { href: '#/collections', label: 'Collections' },
-        kicker: series ? 'Series' : 'Collection', title: name, sub, posts: list, numbered: series,
+        kicker: series ? 'Series' : 'Collection', title: name, sub, posts: list, numbered: series, art: artForList(slug, list),
     });
 }
 
@@ -4435,17 +4636,17 @@ function renderTaxonomyPage(kind, slug, posts) {
     // Back to the feed they all came from, or to Projects when it is a mix.
     renderListPage({
         back: posts.every(p => postKind(p) === 'blog') ? feedOf(posts[0]) : { href: '#/projects', label: 'Projects' },
-        kicker: kind, title: name, sub: `${countOf(posts)}, newest first.`, posts,
+        kicker: kind, title: name, sub: posts.length > 1 ? `${countOf(posts)}, newest first.` : `${countOf(posts)}.`, posts, art: artForList(slug, posts),
     });
 }
 
 // Tag, topic and collection pages: every entry on one page as short rows. No
 // covers and no decks, which is what made 28 entries 6,600px tall and started
 // pdf.js for a list; the feed is where those belong.
-function renderListPage({ back, kicker, title, sub, posts, numbered }) {
+function renderListPage({ back, kicker, title, sub, posts, numbered, art }) {
     document.getElementById('app').innerHTML = `
         <div class="page">
-            ${pageHead({ back, kicker, title, sub })}
+            ${pageHead({ back, kicker, title, sub, art: artBox(art) })}
             <div class="row-list">
                 ${posts.map((p, i) => `<a class="feed-item row" href="${postHref(p)}">
                     <span class="row-side">${numbered ? `<span class="row-num">${i + 1}</span>` : ''}${kindLabel(p)}<time datetime="${Utils.escapeHtml(p.date || '')}">${Utils.formatDate(p.date)}</time></span>
@@ -4456,6 +4657,7 @@ function renderListPage({ back, kicker, title, sub, posts, numbered }) {
                 </a>`).join('')}
             </div>
         </div>`;
+    setupArt(document.querySelector('.art'));
 }
 
 /* ============================================
@@ -4545,16 +4747,17 @@ async function renderDocsPage({ slug } = {}) {
     }
 
     // Load and render the target doc
+    let left = false;
+    Cleanup.add(() => { left = true; });
     const post = await ContentService.getPost(target.slug);
-    if (!post) {
-        document.getElementById('docs-content').innerHTML = '<p>Doc could not be loaded.</p>';
-        return;
-    }
+    if (left) return;
+    if (!post) return renderOffline();
 
     // Same configureMarked path as posts so headings are slugged into a TOC.
     const hljs = await LibLoader.loadHighlightJs();
     const docTocItems = [];
-    await configureMarked({ hljs, tocItems: docTocItems });
+    try { await configureMarked({ hljs, tocItems: docTocItems }); } catch (e) { if (!left) renderOffline(); return; }
+    if (left) return;
     await renderMarkdownInto(document.getElementById('docs-content'), post.body);
     renderMermaidBlocks('#docs-content');
 

@@ -1,18 +1,19 @@
 // ============================================================
-// The landing page's layered drawings: a small 3D engine and the eight scenes
-// it draws (stage 4's stack, and the seven of stages 2 and 6).
+// The site's 3D drawings: a small engine and its scenes. The landing page has
+// eight (stage 4's stack, and the seven of stages 2 and 6); the content pages
+// have one each: a map of what they list, or a scene about their subject.
 //
-// Loaded by the landing route only, after its first paint, through
-// LibLoader.loadScenes. Everything is built from flat-sided solids lit by one
-// lamp, so there are straight edges only. A scene is drawn when it changes and
-// never otherwise: one frame loop serves all eight and stops when they rest.
+// Loaded through LibLoader.loadScenes, after the page's first paint; no page
+// waits for it. Everything is built from flat-sided solids lit by one lamp, so
+// there are straight edges only. A scene is drawn when it changes and never
+// otherwise: one frame loop serves them all and stops when they rest.
 //
 // Like the mesh, it draws from a Worker where the browser allows it: this file is
 // both the page's side (`mount`, at the end) and the worker, started again by
 // itself. `createEngine` must not touch the DOM; what it needs arrives as
 // messages, and it answers with where its signals run.
 //
-//   Landing3D.mount(host, name, opts) -> handle    see `mount`
+//   Scenes3D.mount(host, name, opts) -> handle    see `mount`
 // ============================================================
 (function () {
     'use strict';
@@ -146,14 +147,20 @@
     const TICK = [[-0.075, 0], [-0.02, 0.06], [0.085, -0.07]];
     const across = (y, a, b, z) => [[a, y, z], [b, y, z]];
 
+    const SPAN = 1.84;                   // how much of a plate a map covers
     // A plate: three thin sheets, a ruled face and four studs.
     function plate(tint, o = {}) {
-        const b = new Bag(tint);
+        const b = new Bag(tint), n = o.cols ? [o.cols, o.lanes] : null;
         b.box(0, 0, -0.17, 2, 2, 0.045, { tone: 0, shade: false, lvl: -3 });
         b.box(0, 0, -0.11, 1.9, 1.9, 0.045, { tone: 1, shade: false, lvl: -2 });
         b.box(0, 0, -0.05, 2, 2, 0.05, { tone: 0, shade: false, lvl: -1 });
         const grid = [];
-        for (let i = -4; i <= 4; i++) grid.push(across(i * 0.22, -0.94, 0.94, 0), across(i * 0.22, -0.94, 0.94, 0).map(([x, y, z]) => [y, x, z]));
+        // A map's plate is ruled into its own cells.
+        if (n) for (const k of [0, 1]) for (let i = 1; i < n[k]; i++) {
+            const t = -SPAN / 2 + SPAN * i / n[k];
+            grid.push(k ? across(t, -0.94, 0.94, 0) : [[t, -0.94, 0], [t, 0.94, 0]]);
+        }
+        else for (let i = -4; i <= 4; i++) grid.push(across(i * 0.22, -0.94, 0.94, 0), across(i * 0.22, -0.94, 0.94, 0).map(([x, y, z]) => [y, x, z]));
         b.mark(TOP, grid, { ink: 0 });
         b.mark(TOP, [[[-0.94, -0.94, 0], [0.94, -0.94, 0], [0.94, 0.94, 0], [-0.94, 0.94, 0], [-0.94, -0.94, 0]]], { ink: o.bound ? 1 : 0, w: o.bound ? 1.6 : 1 });
         for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) b.drum(6, x * 0.9, y * 0.9, 0, 0.035, 0.03, { shade: false });
@@ -591,7 +598,119 @@
 
     // What each scene is: its plates from the bottom up, and what can stand on
     // each. `gap` is the height between two of them.
+    // ── The content pages' own ──
+    function deck() {
+        const b = new Bag('ai'), n = 6, w = 1.24, h = 0.72;
+        for (let i = 0; i < n; i++) {
+            const y = -0.62 + i * 0.23, x = (i % 2 - 0.5) * 0.05, front = i === n - 1, f = y + 0.0176, z = 0.05;
+            for (const s of [-1, 1]) b.box(x + s * 0.4, y, 0, 0.16, 0.15, 0.05, { lvl: -1 });
+            b.box(x, y, z, w, 0.035, h, { tone: front ? 2 : 1, lvl: 1 });
+            const at = (u, v) => [x + u * w, f, z + v * h], ink = front ? -1 : 1;
+            b.mark(PY, [[at(-0.4, 0.82), at(-0.02 - i * 0.03, 0.82)]], { ink, w: 3 });
+            b.mark(PY, [0.66, 0.56, 0.46].map((v, k) => [at(-0.4, v), at(-0.06 - k * 0.06, v)]), { ink });
+            b.mark(PY, [0.22, 0.34, 0.3, 0.48].map((v, k) => [at(0.1 + k * 0.08, 0.16), at(0.1 + k * 0.08, 0.16 + v), at(0.15 + k * 0.08, 0.16 + v), at(0.15 + k * 0.08, 0.16)]), { ink, fill: true });
+            b.mark(PY, [[at(-0.4, 0.16), at(-0.12, 0.16)]], { ink });
+        }
+        sheets(b, -0.72, 0.8, 4, 1.2, 0.2, 0.28);
+        b.flow([[-0.62, 0.78, 0.02], [0.66, 0.78, 0.02]]);
+        return b.done();
+    }
+    // What is written, and the blocks it is made of.
+    function code() {
+        const b = new Bag('ai'), y = -0.34, w = 1.5, h = 0.92, z = 0.08, f = y + 0.041;
+        for (const s of [-1, 1]) b.box(s * 0.5, y, 0, 0.14, 0.34, 0.08, { lvl: -1 });
+        b.box(0, y, z, w, 0.08, h, { lvl: 1 });
+        const at = (u, v) => [u * w, f, z + v * h];
+        b.mark(PY, [[at(-0.47, 0.87), at(0.47, 0.87)]]);
+        b.mark(PY, [-0.44, -0.4, -0.36].map(u => [at(u, 0.915), at(u + 0.02, 0.915), at(u + 0.02, 0.945), at(u, 0.945)]), { fill: true });
+        [[0, 0.3], [1, 0.42], [2, 0.26], [2, 0.36], [1, 0.2], [1, 0.46], [2, 0.3], [0, 0.12]].forEach(([d, l], i) => {
+            const v = 0.78 - i * 0.092, u = -0.34 + d * 0.07;
+            b.mark(PY, [[at(-0.44, v), at(-0.41, v)]], { ink: 0, w: 2 });
+            b.mark(PY, [[at(u, v), at(u + l * 0.4, v)]], { w: 3 });
+            b.mark(PY, [[at(u + l * 0.4 + 0.03, v), at(u + l + 0.05, v)]], { w: 1.6 });
+        });
+        const brick = (x, d, k, lvl, tone) => {
+            b.box(x, d, lvl * 0.13, 0.3, 0.3, 0.115, { lvl: lvl * 2, tone });
+            for (const p of [-1, 1]) for (const q of [-1, 1]) b.drum(6, x + p * 0.075, d + q * 0.075, lvl * 0.13 + 0.115, 0.042, 0.03, { lvl: lvl * 2 + 1, shade: false, tone });
+        };
+        [[-0.6, 0.3, 1], [-0.24, 0.3, 2], [0.12, 0.3, 1], [0.52, 0.34, 3], [-0.42, 0.68, 1], [0.08, 0.7, 2], [0.52, 0.74, 1]].forEach(([x, d, n], i) => {
+            b.group(x, d);
+            for (let l = 0; l < n; l++) brick(x, d, i, l, l === n - 1 && i % 3 === 1 ? 2 : 1);
+        });
+        b.group();
+        b.flow([[-0.72, 0.5, 0.02], [0.8, 0.52, 0.02]]).flow([[0.72, 0.9, 0.02], [0.72, 0.1, 0.02]], 'd1');
+        return b.done();
+    }
+    function network() {
+        const b = new Bag('mid'), sizes = [4, 5, 5, 3], at = [];
+        b.group(0, 0);
+        sizes.forEach((n, i) => at.push(Array.from({ length: n }, (_, j) => [-0.75 + i * 0.5, (j - (n - 1) / 2) * 0.38, 0.24 + 0.09 * Math.sin(i * 2.1 + j * 1.7)])));
+        // Each to the nearest of the next layer.
+        for (let i = 0; i < 3; i++) at[i].forEach((p, j) => at[i + 1].map((q, k) => [Math.abs(p[1] - q[1]), k]).sort((a, c) => a[0] - c[0]).slice(0, 3)
+            .forEach(([, k], r) => b.beam(p, at[i + 1][k], r ? 0.016 : 0.032, { lvl: 1 })));
+        at.forEach((l, i) => l.forEach(([x, y, z], j) => {
+            const lit = (i * 2 + j) % 4 === 1;
+            b.drum(6, x, y, 0, 0.09, 0.022);
+            b.beam([x, y, 0.02], [x, y, z - 0.05], 0.03);
+            b.drum(6, x, y, z - 0.06, 0.095, 0.12, { lvl: 1.5, shade: false, tone: lit ? 2 : 1 });
+            b.mark(TOP, [ring(6, x, y, z + 0.061, 0.05)], { ink: lit ? -1 : 1 });
+        }));
+        b.flow([at[0][1], at[1][1], at[2][2], at[3][1]]).flow([at[0][3], at[1][4], at[2][3], at[3][2]], 'd1').flow([at[0][0], at[1][0], at[2][0], at[3][0]], 'd2');
+        return b.done();
+    }
+
+    // ── A map: one block for each entry ──
+    //
+    // `cols` by `lanes` cells, and `items` of { col, lane, shape }, each cell's own
+    // from the bottom up. Blocks are as large as lets the fullest cell stay low.
+    // Worked out on both sides: the page asks which block is under the pointer.
+    const SHAPES = {
+        dataset: ['bio', (b, p, r, h, o) => { b.drum(8, p.x, p.y, p.z, r, h, o).mark(TOP, [ring(8, p.x, p.y, p.z + h + 0.001, r * 0.6)]); }],
+        model: ['mid', (b, p, r, h, o) => { b.drum(6, p.x, p.y, p.z, r, h, { ...o, k: 0.8 }); }],
+        code: ['ai', (b, p, r, h, o) => { b.box(p.x, p.y, p.z, r * 1.8, r * 1.8, h, o).mark(TOP, [[[p.x - r * 0.5, p.y, p.z + h + 0.001], [p.x + r * 0.5, p.y, p.z + h + 0.001]]]); }],
+        pdf: ['deck', (b, p, r, h, o) => { b.box(p.x, p.y, p.z, r * 1.9, r * 1.5, h * 0.8, o).mark(TOP, [-0.4, 0, 0.4].map((d, i) => [[p.x - r * 0.6, p.y + d * r, p.z + h * 0.8 + 0.001], [p.x + r * (0.6 - i * 0.3), p.y + d * r, p.z + h * 0.8 + 0.001]])); }],
+        article: ['text', (b, p, r, h, o) => { b.box(p.x, p.y, p.z, r * 1.4, r * 1.9, h * 0.8, o).mark(TOP, [-0.4, 0, 0.4].map((d, i) => [[p.x - r * 0.45, p.y + d * r, p.z + h * 0.8 + 0.001], [p.x + r * (0.45 - i * 0.2), p.y + d * r, p.z + h * 0.8 + 0.001]])); }],
+    };
+    function layMap({ cols, lanes, items }) {
+        const cw = SPAN / cols, cd = SPAN / lanes, full = {}, n = {};
+        items.forEach(p => { const k = p.col + ' ' + p.lane; full[k] = (full[k] || 0) + 1; });
+        const most = Math.max(1, ...Object.values(full));
+        let s = Math.min(cw, cd, 0.34) * 0.9, a, d, h;
+        for (; ; s *= 0.96) {
+            a = Math.floor(cw * 0.92 / s); d = Math.floor(cd * 0.92 / s); h = s * 0.52;
+            if (Math.ceil(most / (a * d)) * h <= 0.62 || s < 0.05) break;
+        }
+        const blocks = items.map(p => {
+            const k = p.col + ' ' + p.lane, i = n[k] = (n[k] || 0) + 1, at = (i - 1) % (a * d), up = Math.floor((i - 1) / (a * d));
+            return {
+                x: -SPAN / 2 + cw * (p.col + 0.5) + (Math.floor(at / d) - (a - 1) / 2) * s,
+                y: -SPAN / 2 + cd * (p.lane + 0.5) + (at % d - (d - 1) / 2) * s,
+                z: up * h, r: s * 0.46, h: h * 0.88, up, shape: p.shape,
+            };
+        });
+        return { blocks };
+    }
+    function mapBag(data) {
+        const b = new Bag('ai');
+        for (const p of layMap(data).blocks) {
+            const [tint, make] = SHAPES[p.shape] || SHAPES.article;
+            make(b, p, p.r, p.h, { tint, lvl: p.up });
+        }
+        return b.done();
+    }
+
     const SCENES = {
+        map: { layers: [['ai']] },
+        law: { top: 1.02, layers: [['ai', law]] },
+        finance: { layers: [['ai', finance]] },
+        medicine: { layers: [['ai', medicine]] },
+        speech: { layers: [['ai', speech]] },
+        collect: { layers: [['bio', collect]] },
+        structure: { layers: [['mid', structure]] },
+        check: { layers: [['mid', check]] },
+        deck: { top: 0.86, layers: [['ai', deck]] },
+        code: { top: 1.02, layers: [['ai', code]] },
+        network: { layers: [['mid', network]] },
         stack: { gap: 0.86, layers: [['bio', collect], ['mid', structure], ['mid', check], ['ai', law, finance, medicine, speech]] },
         repetition: { layers: [['bio', repetition]] },
         strength: { layers: [['bio', strength]] },
@@ -638,12 +757,16 @@
     // As large as the box allows. `room` is
     // what the names down the right take, and `pad` how far the canvas runs on to
     // the left of the box, where a lifted plate goes.
-    function fit(name, W, H, room, pad) {
+    // A map brings its `blocks`, whose tallest may stand anywhere, and `side`, what
+    // its two rows of names take: left, right and below.
+    function fit(name, W, H, room, pad, blocks, side) {
         const def = SCENES[name], n = def.layers.length, gap = def.gap || 0, f = { gap, W, H, pad };
-        const [x, y0, y1] = reach(gap, n, room ? 1.02 : n > 1 ? 0.32 : 0.72, 0.17);
-        const u = Math.min((W - room - 4) / (2 * x), (H - 6) / (y1 - y0));
-        f.cx = room ? x * u + 2 : W / 2;
-        f.cy = (H - (y0 + y1) * u) / 2;
+        let [x, y0, y1] = reach(gap, n, blocks ? 0.1 : def.top || (room ? 1.02 : n > 1 ? 0.32 : 0.72), 0.17);
+        const [l, r, b] = side || [0, 0, 0];
+        for (const p of blocks || []) y0 = Math.min(y0, spot({ u: 1, cx: 0, cy: 0 }, p.x - p.r, p.y - p.r, p.z + p.h, Math.SQRT1_2, Math.SQRT1_2)[1] - 0.02);
+        const u = Math.min((W - l - r - room - 4) / (2 * x), (H - b - 6) / (y1 - y0));
+        f.cx = room ? x * u + 2 : l + (W - l - r) / 2;
+        f.cy = (H - b - (y0 + y1) * u) / 2;
         f.edge = f.cx + x * u + 20;
         f.u = u;
         f.slide = Math.min(0.62, pad / u);
@@ -677,12 +800,12 @@
         // light the shaded side is the stronger colour, on dark the lit one is.
         // Tones: 0 a plate, or something faint; 1 an object; 2 the one that matters.
         let inks = null, calm = false;
-        function paint({ ground, bio, ai }) {
+        function paint({ ground, bio, ai, deck, text }) {
             const dark = ground[0] < 128;
             const mix = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t), rgb = (c) => `rgb(${c.map(Math.round).join(',')})`;
             const far = dark ? [6, 10, 22] : [30, 27, 75];
             inks = { shadow: dark ? 'rgba(2,5,16,0.42)' : 'rgba(49,46,129,0.13)' };
-            for (const [name, c] of [['bio', bio], ['ai', ai], ['mid', mix(bio, ai, 0.55)]]) {
+            for (const [name, c] of [['bio', bio], ['ai', ai], ['mid', mix(bio, ai, 0.55)], ['deck', deck], ['text', text]]) {
                 const amount = dark
                     ? [(l) => 0.1 + 0.1 * l, (l) => 0.16 + 0.34 * l, (l) => 0.42 + 0.58 * l]
                     : [(l) => 0.24 - 0.18 * l, (l) => 0.62 - 0.46 * l, (l) => 1.3 - 0.52 * l];
@@ -700,8 +823,8 @@
 
         const ease = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
         const built = {}, plates = {};
-        const bagOf = (f) => built[f.name] || (built[f.name] = f());
-        const plateOf = (tint, bound) => plates[tint + bound] || (plates[tint + bound] = plate(tint, { bound }));
+        const bagOf = (f) => f instanceof Bag ? f : built[f.name] || (built[f.name] = f());
+        const plateOf = (tint, bound) => typeof bound === 'object' ? bound : plates[tint + bound] || (plates[tint + bound] = plate(tint, { bound }));
 
         // One loop for all of them, and only while one of them is moving.
         const scenes = new Map(), moving = new Set();
@@ -718,13 +841,18 @@
         }
 
         class Scene {
-            constructor(id, name, canvas) {
+            constructor(id, name, canvas, data) {
                 const def = SCENES[name];
                 this.id = id;
                 this.canvas = canvas;
                 this.g = canvas.getContext('2d');
                 this.stack = name === 'stack';
                 this.layers = def.layers.map(([tint, ...bags]) => ({ tint, bags, at: 0, next: -1, grow: 1, out: 0, want: 0, bound: bags[0] === bounded }));
+                this.home = Math.PI / 2;         // it comes to rest on a whole number of these
+                if (data) {
+                    this.home *= 4;
+                    Object.assign(this.layers[0], { bags: [mapBag(data)], bound: plate('ai', data) });
+                }
                 this.turned = 0;                 // what a drag has added, and its speed
                 this.spin = 0;
                 this.rest = undefined;
@@ -753,7 +881,12 @@
                 this.held = on;
                 this.spin = on || calm ? 0 : clamp(v || 0, -0.3, 0.3);
                 // Let go, it settles on the nearest corner, the view it was drawn for.
-                this.rest = on ? undefined : Math.round((this.turned + this.spin * 9) / (Math.PI / 2)) * Math.PI / 2;
+                this.rest = on ? undefined : Math.round((this.turned + this.spin * 9) / this.home) * this.home;
+                wake(this);
+            }
+            // A map's blocks: which are pointed at, and which are what was asked for.
+            light(lit, on) {
+                this.layers[0].bags[0].solids.forEach((s, i) => { s.tone = lit.includes(i) ? 2 : !on || on.includes(i) ? 1 : 0; });
                 wake(this);
             }
             turn(a) { this.turned += a; wake(this); }
@@ -977,7 +1110,7 @@
         }
 
         return {
-            add(id, name, canvas) { scenes.set(id, new Scene(id, name, canvas)); },
+            add(id, name, canvas, data) { scenes.set(id, new Scene(id, name, canvas, data)); },
             call(id, what, args) { const s = scenes.get(id); if (s) s[what](...args); },
             drop(id) { moving.delete(scenes.get(id)); scenes.delete(id); },
             theme: paint,
@@ -1001,14 +1134,14 @@
     }
 
     // ── On the page ──
-    const SRC = document.currentScript ? document.currentScript.src : 'js/landing-3d.js';
+    const SRC = document.currentScript ? document.currentScript.src : 'js/scenes-3d.js';
     const SVG = 'http://www.w3.org/2000/svg';
     const handles = new Map();
     let engine = null, worker = null, ids = 0;
     function answer({ id, yaw, apart, flows }) {
         const h = handles.get(id);
         if (!h) return;
-        h.yaw = yaw;
+        if (yaw !== h.yaw) { h.yaw = yaw; h.follow(); }
         if (apart !== h.apart) h.spread(apart);
         // The signals are CSS: a dash sent along each path, on a layer of its own,
         // so nothing is drawn again for them.
@@ -1033,14 +1166,14 @@
     const colours = () => {
         const css = getComputedStyle(document.documentElement), get = (n) => css.getPropertyValue(n).trim();
         const hex = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-        tell('theme', [{ ground: get('--ground-rgb').split(',').map(Number), bio: hex(get('--bio')), ai: hex(get('--ai')) }]);
+        tell('theme', [{ ground: get('--ground-rgb').split(',').map(Number), bio: hex(get('--bio')), ai: hex(get('--ai')), deck: hex(get('--color-warning')), text: hex(get('--color-success')) }]);
     };
     function start() {
         if (worker || engine) return;
         if (can()) {
             try { worker = new Worker(SRC); worker.onmessage = (e) => answer(e.data); } catch (e) { worker = null; }
             // It could not be fetched: draw here instead, on canvases of our own.
-            if (worker) worker.onerror = (e) => { e.preventDefault(); if (e.message) console.error(`landing-3d: ${e.message} (${e.lineno})`); worker.terminate(); worker = null; api.thread = 'main'; local(); handles.forEach(h => h.open(true)); };
+            if (worker) worker.onerror = (e) => { e.preventDefault(); if (e.message) console.error(`scenes-3d: ${e.message} (${e.lineno})`); worker.terminate(); worker = null; api.thread = 'main'; local(); handles.forEach(h => h.open(true)); };
         }
         if (!worker) local(); else begin();
         api.thread = worker ? 'worker' : 'main';
@@ -1053,9 +1186,11 @@
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolour);
 
     // `labels`, for the stack, are the names of its plates, from the bottom up:
-    // each is put level with its plate.
-    function mount(host, name, { labels = [] } = {}) {
+    // each is put level with its plate. `map` is what `layMap` takes, with `side`
+    // (see `fit`), and its `names`: elements for the columns, then for the lanes.
+    function mount(host, name, { labels = [], map = null } = {}) {
         start();
+        const laid = map && layMap(map), data = map && { cols: map.cols, lanes: map.lanes, items: map.items };
         const id = ++ids, svg = document.createElementNS(SVG, 'svg');
         svg.setAttribute('aria-hidden', 'true');
         host.prepend(svg);
@@ -1066,18 +1201,22 @@
             if (!W || !H || (shut && shut.W === W && shut.H === H)) return;
             // On a phone what lies to the left of the stack is the margin, no more.
             const pad = labels.length ? Math.round(Math.min(W * 0.3, Math.max(0, host.getBoundingClientRect().left))) : 0;
-            shut = fit(name, W, H, labels.length ? 112 : 0, pad);
+            shut = fit(name, W, H, labels.length ? 112 : 0, pad, laid && laid.blocks, map && map.side);
             // Pulled apart, the stack may use the rest of its screen: down over the
             // topics, which step aside, and up to the navbar where nothing is
             // written over it.
-            const box = host.getBoundingClientRect(), stage = host.closest('.lp-stage').getBoundingClientRect();
-            const [above, below] = !labels.length ? [0, 0] : [
-                window.innerWidth > 900 ? Math.max(0, Math.round(box.top - stage.top - 64)) : 0, Math.max(0, Math.round(stage.bottom - box.bottom - 14))];
+            let above = 0, below = 0;
+            if (labels.length) {
+                const box = host.getBoundingClientRect(), stage = host.closest('.lp-stage').getBoundingClientRect();
+                if (window.innerWidth > 900) above = Math.max(0, Math.round(box.top - stage.top - 64));
+                below = Math.max(0, Math.round(stage.bottom - box.bottom - 14));
+            }
             wide = labels.length ? openFit(shut, labels.length, 112, above, below) : null;
             Object.assign(canvas.style, { width: `${W + pad}px`, left: `${-pad}px`, height: `${H + above + below}px`, top: `${-above}px` });
             svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
             labels.forEach((el) => { el.style.left = el.style.top = '0'; });
             handle.spread(handle.apart);
+            handle.follow();
             call('size', shut, wide, above, below, Math.min(window.devicePixelRatio || 1, 2));
         };
         const handle = {
@@ -1088,14 +1227,44 @@
                 f = t && wide ? between(shut, wide, t) : shut;
                 labels.forEach((el, i) => { el.style.transform = `translate(${(f.edge + 6).toFixed(1)}px, ${spot(f, 0, 0, i * f.gap, 1, 0)[1].toFixed(1)}px) translateY(-50%)`; });
             },
+            // A map's names run along its two near edges, and go while it is turned.
+            follow() {
+                if (!map || !f) return;
+                const c = Math.cos(handle.yaw), s = Math.sin(handle.yaw), off = Math.abs(handle.yaw - REST);
+                map.names.forEach((el, i) => {
+                    const lane = i - map.cols, [x, y] = lane < 0 ? [-SPAN / 2 + SPAN * (i + 0.5) / map.cols, 1.09] : [1.09, -SPAN / 2 + SPAN * (lane + 0.5) / map.lanes];
+                    const p = spot(f, x, y, -0.08, c, s);
+                    el.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(${lane < 0 ? '-100%' : '0'}, -20%)`;
+                    el.style.opacity = clamp(1.6 - off * 2.4, 0, 1).toFixed(2);
+                });
+            },
+            // Which of a map's blocks is under a point: the nearest whose top or
+            // sides cover it.
+            block(x, y) {
+                if (!f) return -1;
+                const c = Math.cos(handle.yaw), s = Math.sin(handle.yaw);
+                let best = -1, near = -1e9;
+                laid.blocks.forEach((p, i) => {
+                    const far = p.x * s + p.y * c + p.up * 1e-3;
+                    if (far <= near) return;
+                    const lo = CORNERS.map(([a, b]) => spot(f, p.x + a * p.r, p.y + b * p.r, p.z, c, s));
+                    const hi = CORNERS.map(([a, b]) => spot(f, p.x + a * p.r, p.y + b * p.r, p.z + p.h, c, s));
+                    if ([hi, ...hi.map((q, k) => [q, hi[(k + 1) & 3], lo[(k + 1) & 3], lo[k]])].some(q => inside(q, x, y) || inside(q.slice().reverse(), x, y))) { best = i; near = far; }
+                });
+                return best;
+            },
+            light: (lit, on) => call('light', lit, on),
             explode(on) { apart = on; call('explode', on); },
             open(again) {
                 if (canvas) canvas.remove();
                 canvas = document.createElement('canvas');
                 canvas.setAttribute('aria-hidden', 'true');
+                // Out of the flow whatever stylesheet the reader has cached: in it, the
+                // canvas grows its box, which grows the canvas.
+                canvas.style.position = 'absolute';
                 host.prepend(canvas);
                 const c = worker ? canvas.transferControlToOffscreen() : canvas;
-                tell('add', [id, name, c], worker ? [c] : []);
+                tell('add', [id, name, c, data], worker ? [c] : []);
                 shut = null;
                 size();
                 if (again && entered) { call('enter'); call('explode', apart); }
@@ -1122,5 +1291,5 @@
         return handle;
     }
 
-    const api = window.Landing3D = { mount, warm: () => tell('warm'), thread: null };
+    const api = window.Scenes3D = { mount, warm: () => tell('warm'), thread: null };
 })();
