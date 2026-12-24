@@ -113,7 +113,8 @@ Two details worth keeping:
 ├── css/style.css           # All styles. CSS variables in :root.
 ├── js/
 │   ├── app.js              # Router, content service, pages, admin, editor.
-│   └── neural-bg.js        # Canvas-based 3D neural network background.
+│   ├── neural-bg.js        # Canvas-based 3D neural network background.
+│   └── landing-3d.js       # The landing page's eight 3D drawings (landing only).
 ├── content/
 │   ├── posts.json          # Post manifest (single source of truth).
 │   └── posts/              # Markdown post files referenced by manifest.
@@ -246,8 +247,9 @@ returns to `/`. It used to be rendered by `renderLandingPage`, which awaited the
   only launch signals; no cell is ever moved.
 - **Every topic in `LANDING_TOPICS` links to a real slug** and each card carries
   its live entry count. An e2e test checks every one against the manifest.
-- **Stages 2 and 6 draw what they say** (`LANDING_DIAGRAMS`): inline SVG animated
-  in CSS, running only while the stage has `.is-live`.
+- **Stages 2, 4 and 6 draw what they say**, in 3D: see "The 3D drawings".
+- **A click or tap on the open page** (figures included) sends a wave of firing out
+  from it (`NeuralBG.burst`, `BURST_*`). Never from a control, a drag or a selection.
 
 ### Panel type: rem at the ends, cqi in between
 
@@ -347,7 +349,7 @@ the panel, or the panel reads as closer to the screen edge than to the mesh.
 | 1     | bio figure + ai ghost, **brain mesh**        | panel right  | anatomy — specialised parts     |
 | 2     | recombined, drifting                         | full width   | plasticity — learning is physical |
 | 3     | ai figure + bio ghost, **network band**      | panel below  | accumulation — nothing replaced |
-| 4     | recombined, drifting                         | full width   | transfer — the domain varies    |
+| 4     | recombined, drifting                         | full width, the 3D stack beside the heading | transfer — the domain varies    |
 | 5     | bio figure + ai ghost, **head graph**        | panel right  | multimodality — one record, several forms |
 | 6     | recombined, drifting                         | full width   | orchestration — does the work vary |
 | 7     | ai figure + bio ghost, **arm graph**         | panel **left** | action — a decision must touch something |
@@ -903,6 +905,53 @@ level selection at all. It is a check on the geometry and on nothing else. This
 is the same error the background wash section records — "the gradient renders"
 and "the gradient is visible" are different claims — and the fix is the same:
 capture the actual page, at the actual stage, after the phase has settled.
+
+### The 3D drawings (stages 2, 4 and 6)
+
+The owner asked for "layered things or design or illustration", then "make the
+illustration very detailed and 3d", then something to do with the mouse, and "dont
+forget 120" Hz. `js/landing-3d.js` is a small 3D engine and the eight scenes it
+draws: a cell pair three times over (stage 2), the four-plate stack (stage 4) and
+the four ways of working (stage 6).
+
+- **Solids, not lines.** A `Bag` collects convex solids (`box`, `drum`, `beam`,
+  `gable`, `solid`), each face shaded once from a lamp that turns with the scene,
+  with marks on its faces and a cast shadow. Straight edges only, as everywhere.
+- **Drawing order is by the spot a solid stands on, then `lvl`.** Parts that lean
+  over each other (a temple, the arch, a robot) need `group(x, y)`, or the far half
+  of one is painted over the near half of another. If something looks inside out,
+  that is why.
+- **What the colours say:** purple is a person's, blue is the machine's. On stage 6 the
+  plan is the upper plate and the work the lower one; its key says so.
+- **Stage 4's thesis is in the motion:** three plates are "kept" and never change; the
+  things on the top one sink and the next domain's rise ("rebuilt"). `LANDING_LAYERS`
+  and `LANDING_DOMAINS` in `js/app.js` are in the scene's own order.
+- **It draws only when something moves.** One loop for all eight, stopped at rest; an
+  e2e test counts. The travelling signals are CSS dashes in an SVG on top, so they cost
+  no redraw. While only the top plate changes, the rest is kept as a picture, and
+  what a plate hides is skipped.
+- **It draws from a Worker**, the way the mesh does: the same file is both sides, and a
+  worker that cannot load falls back to the page. On the page itself it was the one
+  thing breaking 120Hz: main-thread time a frame at 4x CPU, 1440x900, pointer over
+  stage 4: **42.1ms on the page, 7.2 from the worker**, 2.8 with the old line drawings.
+  A scroll through the whole page costs what it did before (5.8 against 7.1).
+- **Loaded after `load`, by the landing route only** (`LibLoader.loadScenes`). The page
+  is complete without it: words, names and slider all work with the file blocked.
+
+What can be done with them:
+
+- **The stack** follows the pointer a little, drags round (it springs back to a corner,
+  the view it was drawn for), and slides out the plate pointed at, tapped or tabbed
+  to. Pointing at a topic brings that topic's domain up. The plate under the pointer is
+  worked out from where plates REST, or a plate sliding away hands over to the next.
+- **The slider on stage 6** (`setupLandingSlider`) puts the stage's own question to the
+  reader and lights the one of the four that fits; clicking one of the four moves it. It drags
+  freely, but keys go to the next of the four. On a phone only the chosen one shows,
+  which is what brought that stage back to one screen.
+
+Sizes are set by height (`--h` on `.lp-stack`, `vh` caps on `.lp-dia`), because these
+stages must fit one screen. Checked at 19 sizes: all within 3% but 820x640 (110%) and
+320x568.
 
 ### The background wash
 

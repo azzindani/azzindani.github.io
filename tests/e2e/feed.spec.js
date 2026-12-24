@@ -777,3 +777,99 @@ test('signals and their tails stay on the wires', async ({ page }) => {
     expect(on).toBeGreaterThan(500);
     expect(off / (on + off)).toBeLessThan(0.01);
 });
+
+// ── The landing page's 3D drawings (js/landing-3d.js) ──
+const stageTo = (page, i) => page.evaluate((n) => {
+    const r = document.querySelectorAll('.lp-stage')[n].getBoundingClientRect();
+    window.scrollTo({ top: window.scrollY + r.top + (r.height - window.innerHeight) / 2, behavior: 'instant' });
+}, i);
+const inked = (page, sel) => page.evaluate((q) => [...document.querySelectorAll(q)].map(c => {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+    return n / (d.length / 4);
+}), sel);
+
+test('the drawings are drawn, and only while something in them moves', async ({ page }) => {
+    await drawInPage(page);
+    await page.addInitScript(() => {
+        const own = CanvasRenderingContext2D.prototype.clearRect;
+        window.__draws = 0;
+        CanvasRenderingContext2D.prototype.clearRect = function (...a) {
+            if (this.canvas.closest && this.canvas.closest('.lp-dia, .lp-stack')) window.__draws++;
+            return own.apply(this, a);
+        };
+    });
+    await page.goto('/');
+    await expect(page.locator('.lp-dia canvas')).toHaveCount(7);
+    await expect(page.locator('.lp-stack canvas')).toHaveCount(1);
+    for (const [stage, sel] of [[2, '.lp-beats:not(.lp-beats-4) canvas'], [6, '.lp-beats-4 canvas'], [4, '.lp-stack canvas']]) {
+        await stageTo(page, stage);
+        await expect.poll(async () => Math.min(...await inked(page, sel)), { timeout: 8000 }).toBeGreaterThan(0.12);
+    }
+    await stageTo(page, 2);
+    await page.waitForTimeout(2500);
+    const before = await page.evaluate(() => window.__draws);
+    await page.waitForTimeout(800);
+    expect(await page.evaluate(() => window.__draws)).toBe(before);
+});
+
+test('a layer of the stack answers the pointer and the keyboard', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.lp-stack canvas')).toHaveCount(1);
+    expect(await page.evaluate(() => window.Landing3D.thread)).toBe('worker');
+    await stageTo(page, 4);
+    const names = page.locator('.lp-layer-name'), say = page.locator('#lp-layer-say');
+    await expect(names).toHaveCount(4);
+    await names.nth(0).hover();
+    await expect(say).toHaveText('Collect: Find every record and keep it whole.');
+    await expect(names.nth(0)).toHaveClass(/is-out/);
+    await page.mouse.move(5, 300);
+    await expect(say).toHaveText('Point at a layer to lift it out.');
+    await names.nth(1).focus();
+    await page.keyboard.press('Tab');
+    await expect(say).toHaveText('Check: Mark what does not hold.');
+    // A topic brings its own domain to the top.
+    await page.locator('#lp-ticker [data-domain="speech"]').first().dispatchEvent('pointerover');
+    await expect(names.nth(3)).toContainText('Speech');
+});
+
+test('the slider picks which of the four fits, by hand, key or click', async ({ page }) => {
+    await page.goto('/');
+    await stageTo(page, 6);
+    const on = page.locator('.lp-beats-4 .is-on .lp-beat-term'), range = page.locator('#lp-vary');
+    await expect(on).toHaveText('Automation');
+    await range.focus();
+    const y = await page.evaluate(() => window.scrollY);
+    await page.keyboard.press('ArrowRight');
+    await expect(on).toHaveText('Chatbot');
+    await page.keyboard.press('End');
+    await expect(on).toHaveText('Agentic');
+    expect(await page.evaluate(() => window.scrollY)).toBe(y);
+    await page.locator('.lp-beats-4 .lp-beat').nth(2).click();
+    await expect(range).toHaveValue('2');
+    await expect(page.locator('#lp-vary-says')).toHaveText('The same goal, a different route.');
+});
+
+test('a click on the open page sends a wave through the mesh, and a click on a control does not', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.burst);
+    await page.evaluate(() => { window.__waves = 0; window.NeuralBG.burst = () => { window.__waves++; }; });
+    await stageTo(page, 6);
+    await page.locator('.lp-beats-4 .lp-beat').nth(1).click();
+    expect(await page.evaluate(() => window.__waves)).toBe(0);
+    await page.mouse.click(30, 200);
+    expect(await page.evaluate(() => window.__waves)).toBe(1);
+});
+
+test('the landing page stands without its drawings', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route(/landing-3d\.js/, r => r.abort());
+    await page.goto('/');
+    await stageTo(page, 6);
+    await page.locator('.lp-beats-4 .lp-beat').nth(3).click();
+    await expect(page.locator('.lp-beats-4 .is-on .lp-beat-term')).toHaveText('Agentic');
+    await expect(page.locator('.lp-layer-name')).toHaveCount(4);
+    expect(errors).toEqual([]);
+});

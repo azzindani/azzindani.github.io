@@ -3317,56 +3317,138 @@ body.cmd-open { overflow: hidden; }
    exactly three columns at every width it holds them — auto-fit would let the
    two stages disagree about their column count on the same viewport. */
 .lp-beats-4 { grid-template-columns: repeat(4, 1fr); gap: 36px; }
+/* Four over three lines of words each: the drawing gives way on a short screen. */
+.lp-beats-4 .lp-dia { max-width: min(300px, 22vh); margin-bottom: 10px; }
 
-/* ── Diagrams ── (LANDING_DIAGRAMS in js/app.js) */
-.lp-dia { display: block; width: 100%; max-width: 320px; margin-bottom: 20px; overflow: visible; }
-.lp-dia.bio { color: var(--bio); }
-.lp-dia.ai { color: var(--ai); }
-.lp-dia .cell { fill: currentColor; }
-.lp-dia .wire, .lp-dia .sig, .lp-dia .bound { fill: none; stroke: currentColor; stroke-width: 1.6; }
-.lp-dia .wire { opacity: 0.5; }
-.lp-dia .dim { opacity: 0.22; }
-.lp-dia .bound { opacity: 0.45; stroke-dasharray: 3 6; }
-.lp-dia .goal { fill: none; stroke: currentColor; stroke-width: 2.4; }
-.lp-dia .grow { stroke-width: 7; opacity: 0.75; stroke-linecap: round; }
-.lp-dia .wire.fade { stroke-dasharray: 5 7; opacity: 0.35; }
-.lp-dia .cell.fade { opacity: 0.35; }
+/* ── The 3D drawings ── (js/landing-3d.js; sceneBox and LANDING_STACK in js/app.js)
+   A canvas that is drawn only when something in it moves, and over it an SVG
+   that carries the signals, on a layer of its own so that a travelling dash
+   never touches the canvas. */
+.lp-dia { position: relative; width: 100%; max-width: 300px; aspect-ratio: 1.36; margin: 0 0 16px -4px; }
+.lp-beats-4 .lp-dia { aspect-ratio: 1.16; }
+:is(.lp-dia, .lp-stack) :is(canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+:is(.lp-dia, .lp-stack) svg { overflow: visible; will-change: transform; }
 /* One dash on a path of length 100, parked before its start. */
-.lp-dia .sig {
-    stroke-width: 4.5;
+:is(.lp-dia, .lp-stack) .sig {
+    fill: none;
+    stroke: var(--color-text);
+    stroke-width: 3;
     stroke-linecap: round;
-    stroke-dasharray: 7 200;
+    stroke-linejoin: round;
+    stroke-dasharray: 5 195;
     stroke-dashoffset: 8;
-    opacity: 0;
+    animation: lp-run 2.6s linear infinite paused;
 }
-/* Paused rather than absent off screen, so a stage resumes where it was. */
-.lp-dia .sig, .lp-dia .grow, .lp-dia .fade {
-    animation: 2.4s linear infinite paused;
-}
-.lp-dia .sig { animation-name: lp-run; }
-.lp-dia .sig.d1 { animation-delay: 0.8s; }
-.lp-dia .sig.d2 { animation-delay: 1.6s; }
-.lp-dia .sig.half { animation-name: lp-run-half; animation-duration: 3.6s; }
-.lp-dia .sig.late { animation-name: lp-run-late; }
-.lp-dia .sig.exit { animation-name: lp-run-late; animation-duration: 7.2s; }
-.lp-dia .grow { animation: lp-grow 6s ease-in-out infinite paused; }
-.lp-dia .fade { animation: lp-fade 6s ease-in-out infinite paused; }
-.is-live .lp-dia .sig, .is-live .lp-dia .grow, .is-live .lp-dia .fade { animation-play-state: running; }
+.sig.d1 { animation-delay: 0.8s; }
+.sig.d2 { animation-delay: 1.6s; }
+.sig.late { animation-name: lp-run-late; animation-duration: 3.6s; }
+.is-live :is(.lp-dia, .lp-stack) .sig { animation-play-state: running; }
 @keyframes lp-run {
     0% { stroke-dashoffset: 8; opacity: 1; }
     90%, 100% { stroke-dashoffset: -100; opacity: 1; }
-}
-@keyframes lp-run-half {
-    0% { stroke-dashoffset: 8; opacity: 1; }
-    36%, 100% { stroke-dashoffset: -100; opacity: 1; }
 }
 @keyframes lp-run-late {
     0%, 42% { stroke-dashoffset: 8; opacity: 0; }
     43% { stroke-dashoffset: 8; opacity: 1; }
     78%, 100% { stroke-dashoffset: -100; opacity: 1; }
 }
-@keyframes lp-grow { 0% { stroke-width: 1.6; } 70%, 92% { stroke-width: 8; } 100% { stroke-width: 1.6; } }
-@keyframes lp-fade { 0% { opacity: 0.9; } 70%, 92% { opacity: 0.1; } 100% { opacity: 0.9; } }
+
+/* The stack: as tall as the screen has room for, with its names down the right. */
+.lp-stack {
+    --h: clamp(200px, 54vh, 640px);
+    --label: 116px;
+    position: relative;
+    justify-self: center;
+    width: calc(var(--h) * 0.7 + var(--label));
+    height: var(--h);
+    cursor: default;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.lp-stack.is-over { cursor: grab; }
+.lp-stack.is-held { cursor: grabbing; }
+/* Placed by the scene, level with its plate. */
+.lp-layer-name {
+    position: absolute;
+    left: calc(100% - var(--label) + 26px);
+    top: 50%;
+    padding: 0;
+    transform: translateY(-50%);
+    text-align: left;
+    font-size: 1.02rem;
+    font-weight: 650;
+    line-height: 1.15;
+    white-space: nowrap;
+    color: var(--color-text);
+}
+.lp-layer-name.is-out { color: var(--color-primary); }
+.lp-layer-name small { display: block; margin-top: 2px; font-size: 0.8rem; font-weight: 500; color: var(--color-text-secondary); }
+.lp-layer-say { margin: 16px 0 0; min-height: 1.5em; font-size: 0.98rem; color: var(--color-text-muted); }
+.lp-layer-say.is-on { color: var(--color-text); }
+
+/* ── Stage 6's question ── */
+.lp-vary { display: grid; grid-template-columns: auto auto 1fr; column-gap: 14px; row-gap: 6px; align-items: baseline; margin-bottom: 18px; }
+.lp-vary label { font-weight: 650; }
+.lp-vary output { color: var(--color-text-secondary); }
+.lp-vary input {
+    --thumb: 24px;
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 32px;
+    margin: 0;
+    background: none;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: grab;
+}
+.lp-vary input:active { cursor: grabbing; }
+.lp-vary input::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--bio), var(--ai)) 0 / calc(var(--at, 0) * 100%) 100% no-repeat, var(--color-border);
+}
+.lp-vary input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--color-border); }
+.lp-vary input::-moz-range-progress { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--bio), var(--ai)); }
+.lp-vary input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: var(--thumb);
+    height: var(--thumb);
+    margin-top: calc(2px - var(--thumb) / 2);
+    border-radius: 50%;
+    border: 3px solid rgb(var(--ground-rgb));
+    background: var(--color-primary);
+    box-shadow: 0 0 0 1px var(--color-primary);
+}
+.lp-vary input::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 3px solid rgb(var(--ground-rgb));
+    background: var(--color-primary);
+    box-shadow: 0 0 0 1px var(--color-primary);
+}
+.lp-vary input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 6px; }
+.lp-beats-4 .lp-beat { cursor: pointer; transition: opacity 0.3s ease; }
+.lp-beats-4 .lp-dia { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.lp-beats-4.is-picking .lp-beat:not(.is-on) { opacity: 0.4; }
+.lp-beats-4.is-picking .is-on .lp-dia { transform: translateY(-8px); }
+.lp-beats-4.is-picking .is-on .lp-beat-term { color: var(--color-primary); }
+
+/* What the two colours in stage 6's drawings say. */
+.lp-key { margin: 0; justify-self: end; font-size: 0.88rem; color: var(--color-text-secondary); }
+.lp-key span { margin-left: 16px; white-space: nowrap; }
+.lp-key span::before {
+    content: '';
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.lp-key .bio { color: var(--bio); }
+.lp-key .ai { color: var(--ai); }
 
 .lp-beat { border-top: 0; padding-top: 0; }
 .lp-beat-term {
@@ -3530,8 +3612,8 @@ body.cmd-open { overflow: hidden; }
     pointer-events: none;
     opacity: 0.84;
     background: var(--wash);
-    -webkit-mask-image: linear-gradient(180deg, transparent 14%, #000 34%, #000 72%, transparent 88%);
-    mask-image: linear-gradient(180deg, transparent 14%, #000 34%, #000 72%, transparent 88%);
+    -webkit-mask-image: linear-gradient(180deg, transparent 6%, #000 28%, #000 80%, transparent 96%);
+    mask-image: linear-gradient(180deg, transparent 6%, #000 28%, #000 80%, transparent 96%);
 }
 .lp-topics { flex-direction: column; justify-content: center; padding-left: 0; padding-right: 0; }
 .lp-topics .lp-panel-wide {
@@ -3539,7 +3621,8 @@ body.cmd-open { overflow: hidden; }
     min-height: 0;
     padding-bottom: 0;
 }
-.lp-topics .lp-head { margin-bottom: 36px; }
+.lp-topics .lp-head { margin-bottom: 30px; align-items: center; }
+.lp-topics .lp-head h2 { margin-bottom: 20px; }
 .lp-ticker { width: 100%; display: grid; gap: 0.4rem; font-size: clamp(1.7rem, 3.9vw, 4.6rem); }
 .lp-ticker-row { overflow: hidden; }
 .lp-ticker-track {
@@ -3710,7 +3793,9 @@ body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: no
     .lp-band .lp-panel-band { gap: 12px; padding-top: 16px; padding-bottom: 16px; }
     .lp-chart svg { height: clamp(64px, 10vh, 90px); }
     .lp-hero { gap: 20px; padding-bottom: 22px; }
-    .lp-head { margin-bottom: 30px; }
+    .lp-head { margin-bottom: 26px; }
+    .lp-vary { margin-bottom: 12px; }
+    .lp-beats-4 .lp-dia { max-width: 19.5vh; }
     .lp-hero-title { font-size: clamp(2.7rem, min(8.1vw, 15vh), 8.4rem); margin-bottom: 20px; }
     .lp-hero-sub { margin-bottom: 26px; }
     .lp-stage { padding-top: 56px; padding-bottom: 56px; }
@@ -3731,7 +3816,9 @@ body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: no
    throughout: it is exactly --nav-height, and below it a full panel would
    run under the navbar. */
 @media (max-height: 760px) {
-    .lp-dia { margin-bottom: 12px; }
+    .lp-dia { margin-bottom: 10px; }
+    .lp-beats:not(.lp-beats-4) .lp-dia { max-width: 220px; }
+    .lp-vary { margin-bottom: 8px; }
     .lp-panel { padding: 28px 34px; }
     .lp-cards { gap: 12px; }
     .lp-card { padding: 14px 44px 14px 0; }
@@ -3760,6 +3847,8 @@ body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: no
     .lp-panel-band .lp-head { margin-bottom: 0; }
     .lp-topics { padding-left: 0; padding-right: 0; }
     .lp-topics .lp-panel-wide { width: 100%; padding-bottom: 0; }
+    .lp-stack { --h: clamp(190px, min(40vh, 82vw), 460px); --label: 104px; }
+    .lp-topics .lp-head h2 { margin-bottom: 12px; }
     .lp-latest { gap: 16px 20px; }
     /* A phone keeps the names: six lines of copy are most of a screen there,
        and each one is the first line of the page the name opens. */
@@ -3820,7 +3909,8 @@ body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: no
        the height down through the tablet range, the same trade stage 3's era
        labels make. */
     .lp-beats-4 { grid-template-columns: repeat(2, 1fr); gap: 20px 28px; }
-    .lp-beats-4 .lp-dia { max-width: 170px; margin-bottom: 6px; }
+    .lp-beats-4 .lp-dia { max-width: min(170px, 15vh); margin-bottom: 6px; }
+    .lp-key { display: none; }
 }
 
 /* Reduced motion: no marquee, no reveal travel, no scroll cue bounce. The
@@ -3828,7 +3918,7 @@ body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: no
 @media (prefers-reduced-motion: reduce) {
     .lp-ticker-track { animation: none; }
     .lp-ticker-row { overflow-x: auto; }
-    .lp-hero.is-live .lp-cue svg, .lp-dia * { animation: none !important; }
+    .lp-hero.is-live .lp-cue svg, :is(.lp-dia, .lp-stack) .sig { animation: none !important; }
     .reveal { opacity: 1; transform: none; transition: none; }
     .lp-chart.in-view .lp-band-area { animation: none; }
 }
@@ -3844,18 +3934,19 @@ body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: no
        than shrinking every beat on the page. */
     .lp-latest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     /* The diagram stands beside its words instead of over them: stacked, four
-       pictures would be the height of the screen on their own. Drawn heavier,
-       because the drawing is under half its desktop size. */
+       pictures would be the height of the screen on their own. */
     .lp-beats { grid-template-columns: 1fr; gap: 26px; }
-    .lp-beats-4 { gap: 16px; }
     .lp-beat { display: grid; grid-template-columns: 120px 1fr; column-gap: 20px; align-content: center; }
-    .lp-beats-4 .lp-beat { grid-template-columns: 96px 1fr; column-gap: 18px; }
-    .lp-dia, .lp-beats-4 .lp-dia { grid-row: 1 / 3; margin: 4px 0 0; }
-    .lp-dia .cell { r: 10px; }
-    .lp-dia .wire:not(.grow), .lp-dia .goal { stroke-width: 3.4; }
-    .lp-dia .sig { stroke-width: 9; }
-    .lp-beats-4 .lp-beat-term { font-size: 1rem; }
-    .lp-beats-4 .lp-beat-note { font-size: 0.86rem; line-height: 1.42; margin-top: 2px; }
+    .lp-dia { grid-row: 1 / 3; margin: 4px 0 0; }
+    /* Stage 6 shows the one of the four the slider is on, all in one place so
+       the page does not move as it changes. */
+    .lp-beats-4 .lp-beat { display: block; grid-area: 1 / 1; visibility: hidden; opacity: 0 !important; }
+    .lp-beats-4 .lp-beat.is-on { visibility: visible; opacity: 1 !important; }
+    .lp-beats-4 .lp-dia { max-width: min(230px, 28vh); margin: 0 auto 8px; }
+    .lp-vary { grid-template-columns: 1fr; row-gap: 4px; margin-bottom: 4px; }
+    .lp-beat-term { align-self: end; }
+    .lp-beat-note { align-self: start; }
+    .lp-dia .sig { stroke-width: 2; }
     .lp-eras { grid-template-columns: 1fr; gap: 7px; }
     .lp-era { padding-top: 7px; }
     .lp-era-note { line-height: 1.38; }
@@ -3922,10 +4013,20 @@ body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: no
 /* Short phones, where stage 6 and the hero are the binding cases: the drawings
    repeat what the words beside them say, and the newest post and code stand for
    the row. */
+/* A landscape tablet: two by two, with each drawing beside its words. */
+@media (min-width: 561px) and (max-width: 900px) and (max-height: 760px) {
+    .lp-beats-4 .lp-beat { display: grid; grid-template-columns: 96px 1fr; column-gap: 16px; }
+    .lp-beats-4 .lp-dia { grid-row: 1 / 3; margin: 2px 0 0; }
+    .lp-beats-4 { row-gap: 10px; }
+    .lp-stack { --h: 36vh; }
+    .lp-topics .lp-head { margin-bottom: 14px; }
+}
 @media (max-width: 560px) and (max-height: 760px) {
-    .lp-beats-4 { gap: 12px; }
-    .lp-beats-4 .lp-beat { display: block; }
-    .lp-beats-4 .lp-dia { display: none; }
+    .lp-beats { gap: 12px; }
+    .lp-beats .lp-beat { column-gap: 14px; }
+    .lp-beats:not(.lp-beats-4) .lp-dia { max-width: 104px; }
+    .lp-beats-4 .lp-dia { max-width: 19vh; }
+    .lp-stack { --h: 33vh; }
     .lp-latest-item:nth-child(n+3) { display: none; }
     .lp-latest-title { min-height: 0; }
     .lp-head { margin-bottom: 18px; row-gap: 8px; }

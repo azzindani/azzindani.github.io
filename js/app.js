@@ -237,6 +237,24 @@ const LibLoader = {
         return this._mesh;
     },
 
+    // The landing page's 3D drawings. Resolves either way, for the same reason.
+    loadScenes() {
+        if (this._scenes) return this._scenes;
+        this._scenes = new Promise((resolve) => {
+            const add = () => {
+                const s = document.createElement('script');
+                s.src = 'js/landing-3d.js';
+                s.onload = () => resolve(window.Landing3D || null);
+                s.onerror = () => resolve(null);
+                document.body.appendChild(s);
+            };
+            // Nothing on the first screen needs it.
+            if (document.readyState === 'complete') add();
+            else window.addEventListener('load', () => setTimeout(add, 0), { once: true });
+        });
+        return this._scenes;
+    },
+
     loadHighlightJs() {
         this.loadHighlightCss();
         if (this._hljs) return this._hljs;
@@ -1269,36 +1287,228 @@ const LANDING_STAGES = 9;
 // itself is reused on a first visit, and the markup on a return.
 const LANDING_HERO = (document.querySelector('.lp-hero') || {}).outerHTML || '';
 
-// The three beats of stage 2 and the four of stage 6, drawn in the mesh's own
-// language — cells and wires, purple for the bio stage and blue for the ai one.
+// The page's drawings are 3D scenes, plates one over another with solid things on
+// them, drawn by js/landing-3d.js once the page is up. All of it is decoration
+// beside words that say the same thing: until it arrives, or if it never does,
+// each is an empty box of the right size.
 // Stage 2 is the SAME connection three times, so what differs is the argument.
-// `.sig` is a signal: one dash travelling its path (pathLength 100), animated in
-// CSS and only while the stage is on screen. Decorative: the words beside each
-// one say the same thing.
-const LANDING_DIAGRAMS = (() => {
-    // x0 is each drawing's own left edge, so it starts where its words do.
-    const svg = (cls, x0, h, body) => `<svg class="lp-dia ${cls}" viewBox="${x0} 0 240 ${h}" aria-hidden="true" focusable="false">${body}</svg>`;
-    const cell = (x, y, r = 6, cls = '') => `<circle class="cell ${cls}" cx="${x}" cy="${y}" r="${r}"/>`;
-    const wire = (d, cls = '') => `<path class="wire ${cls}" d="${d}"/>`;
-    const sig = (d, cls = '') => `<path class="sig ${cls}" pathLength="100" d="${d}"/>`;
-    const link = 'M16 36C80 6 160 66 224 36';
-    const ends = cell(16, 36, 7) + cell(224, 36, 7);
-    const ask = 'M62 48C95 18 145 18 178 48', answer = 'M178 48C145 78 95 78 62 48';
-    const plan = 'M42 48L112 22L196 48';
-    const loop = 'M92 18A30 30 0 1 1 91.9 18';
-    return {
-        repetition: svg('bio', 9, 72, wire(link) + sig(link) + sig(link, 'd1') + sig(link, 'd2') + ends),
-        strength:   svg('bio', 9, 72, wire(link, 'grow') + sig(link) + ends),
-        decay:      svg('bio', 9, 72, wire(link, 'fade') + cell(16, 36, 7) + cell(224, 36, 7, 'fade')),
-        automation: svg('ai', 10, 96, wire('M16 48H224') + sig('M16 48H224') + [16, 85, 155, 224].map(x => cell(x, 48)).join('')),
-        chatbot:    svg('ai', 55, 96, wire(ask) + wire(answer) + sig(ask, 'half') + sig(answer, 'half late') + cell(62, 48, 7) + cell(178, 48, 7)),
-        agent:      svg('ai', 17, 96, '<rect class="bound" x="18" y="4" width="204" height="88" rx="14"/>'
-            + wire('M42 48L112 48L196 48M42 48L112 74L196 48', 'dim') + wire(plan) + sig(plan)
-            + cell(42, 48) + cell(112, 22) + cell(112, 48, 5, 'dim') + cell(112, 74, 5, 'dim') + cell(196, 48, 8, 'goal')),
-        agentic:    svg('ai', 60, 96, wire(loop) + wire('M122 48H206') + sig(loop) + sig('M122 48H206', 'exit')
-            + cell(92, 18) + cell(66, 63) + cell(118, 63) + cell(206, 48, 8, 'goal')),
+// Stage 6 puts the plan on the upper plate and the work on the lower one, and
+// colours each by who decides it: purple a person, blue the machine.
+const sceneBox = (name) => `<div class="lp-dia" data-scene="${name}" aria-hidden="true"></div>`;
+
+// Stage 4: three layers that stay and one that is rebuilt, in the order the
+// scene stacks them. The top one is any of the four domains.
+const LANDING_LAYERS = [
+    { name: 'Collect', say: 'Find every record and keep it whole.' },
+    { name: 'Structure', say: 'Join what belongs together.' },
+    { name: 'Check', say: 'Mark what does not hold.' },
+];
+const LANDING_DOMAINS = [
+    { key: 'law', name: 'Law' }, { key: 'finance', name: 'Finance' },
+    { key: 'medicine', name: 'Medicine' }, { key: 'speech', name: 'Speech' },
+];
+const LANDING_STACK = `<div class="lp-stack reveal" id="lp-stack" role="group" aria-label="Four layers. Collect, structure and check are kept from one domain to the next; only the top one, the domain, is rebuilt.">
+    ${[...LANDING_LAYERS, LANDING_DOMAINS[0]].map((l, i) =>
+        `<button type="button" class="lp-layer-name"><span>${l.name}</span><small>${i < 3 ? 'kept' : 'rebuilt'}</small></button>`).join('')}
+</div>`;
+
+// The drawings: each assembles as it comes into view, and turns a little to
+// follow the pointer while it is over its stage.
+function setupLandingScenes() {
+    const hosts = [...document.querySelectorAll('.lp-dia[data-scene]')];
+    const stackHost = document.getElementById('lp-stack');
+    let gone = false, seen = null;
+    const scenes = new Map(), off = [];
+    LibLoader.loadScenes().then(lib => {
+        if (!lib || gone) return;
+        hosts.forEach(el => scenes.set(el, lib.mount(el, el.dataset.scene)));
+        const stack = lib.mount(stackHost, 'stack', { labels: [...stackHost.querySelectorAll('.lp-layer-name')] });
+        scenes.set(stackHost, stack);
+        lib.warm();
+        seen = new IntersectionObserver(list => list.forEach(e => {
+            if (e.isIntersecting) { scenes.get(e.target).enter(); seen.unobserve(e.target); }
+        }), { threshold: 0.2 });
+        scenes.forEach((s, el) => seen.observe(el));
+        new Set([...scenes.keys()].map(el => el.closest('.lp-stage'))).forEach(stage => {
+            const own = [...scenes].filter(([el]) => stage.contains(el));
+            const lean = (e) => {
+                if (e.pointerType !== 'mouse') return;
+                own.forEach(([el, s]) => {
+                    const b = el.getBoundingClientRect();
+                    s.leanBy((b.left + b.width / 2 - e.clientX) / window.innerWidth * 1.6);
+                });
+            };
+            const rest = () => own.forEach(([, s]) => s.leanBy(0));
+            stage.addEventListener('pointermove', lean, { passive: true });
+            stage.addEventListener('pointerleave', rest);
+        });
+        off.push(setupLandingStack(stackHost, stack));
+    });
+    Cleanup.add(() => {
+        gone = true;
+        if (seen) seen.disconnect();
+        off.forEach(f => f());
+        scenes.forEach(s => s.drop());
+    });
+}
+
+// The stack can be taken hold of. Drag it round; point at a layer, tap it or tab
+// to it, and it slides out and says what it does. The top layer changes every
+// few seconds, and to the domain of a topic being pointed at.
+function setupLandingStack(host, scene) {
+    const ticker = document.getElementById('lp-ticker'), say = document.getElementById('lp-layer-say');
+    const names = [...host.querySelectorAll('.lp-layer-name')], stage = host.closest('.lp-stage');
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const rest = say.textContent;
+    let top = 0, out = -1, held = false, id = null, moved = 0, x = 0, trail = [];
+
+    const pick = (n) => {
+        if (n === out) return;
+        out = n;
+        scene.lift(n);
+        names.forEach((el, k) => el.classList.toggle('is-out', k === n));
+        const l = n < 3 ? LANDING_LAYERS[n] : { name: LANDING_DOMAINS[top].name, say: 'Learn what the records of this field mean.' };
+        say.textContent = l ? `${l.name}: ${l.say}` : rest;
+        say.classList.toggle('is-on', !!l);
     };
-})();
+    const show = (n) => {
+        if (n === top || n < 0) return;
+        top = n;
+        scene.put(n);
+        host.dataset.domain = LANDING_DOMAINS[n].key;
+        names[3].firstElementChild.textContent = LANDING_DOMAINS[n].name;
+    };
+    host.dataset.domain = LANDING_DOMAINS[0].key;
+    const at = (e) => {
+        const el = e.target.closest('.lp-layer-name');
+        if (el) return names.indexOf(el);
+        const b = host.getBoundingClientRect();
+        return scene.under(e.clientX - b.left, e.clientY - b.top);
+    };
+
+    // Dragging. A finger turns it sideways only; up and down is still the page.
+    const down = (e) => {
+        if (id !== null || e.button || e.target.closest('.lp-layer-name') || at(e) < 0) return;
+        id = e.pointerId; x = e.clientX; moved = 0; trail = [[e.timeStamp, x]];
+        if (e.pointerType === 'mouse') e.preventDefault();
+        scene.hold(true);
+        host.classList.add('is-held');
+    };
+    const move = (e) => {
+        if (id === null) {
+            if (e.pointerType !== 'mouse' || !(e.target instanceof Element) || !stage.contains(e.target)) return;
+            const n = e.target.closest('.lp-ticker') ? -1 : at(e);
+            host.classList.toggle('is-over', n >= 0);
+            pick(n);
+            return;
+        }
+        if (e.pointerId !== id) return;
+        const dx = e.clientX - x;
+        x = e.clientX;
+        moved += Math.abs(dx);
+        trail.push([e.timeStamp, x]);
+        while (trail.length > 2 && e.timeStamp - trail[0][0] > 100) trail.shift();
+        if (moved < 6) return;
+        if (e.pointerType === 'mouse') pick(-1);
+        scene.turn(-dx / host.clientWidth * 3);
+    };
+    const end = (e) => {
+        if (e.pointerId !== id) return;
+        id = null;
+        host.classList.remove('is-held');
+        const [a, z] = [trail[0], trail[trail.length - 1]];
+        const live = moved >= 6 && a !== z && e.timeStamp - z[0] < 60 && z[0] > a[0];
+        scene.hold(false, live ? -(z[1] - a[1]) / host.clientWidth * 3 / (z[0] - a[0]) * 16.667 : 0);
+        // A tap picks a layer; the same one again, or anywhere else, puts it back.
+        if (e.type === 'pointerup' && moved < 6 && e.pointerType !== 'mouse') { const n = at(e); pick(n === out ? -1 : n); }
+    };
+    const away = (e) => { if (e.pointerType === 'mouse') pick(-1); };
+    const tap = (e) => {
+        if (e.pointerType === 'mouse' || !e.detail || e.target.closest('a')) return;
+        const el = e.target.closest('.lp-layer-name');
+        if (el) { const n = names.indexOf(el); pick(n === out ? -1 : n); }
+        else if (!host.contains(e.target)) pick(-1);
+    };
+    const press = (e) => { if (!e.detail) { const n = names.indexOf(e.target.closest('.lp-layer-name')); if (n >= 0) pick(n === out ? -1 : n); } };
+    host.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    stage.addEventListener('pointerleave', away);
+    stage.addEventListener('click', tap);
+    host.addEventListener('click', press);
+    host.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) pick(names.indexOf(e.target)); });
+    host.addEventListener('focusout', () => pick(-1));
+
+    const point = (e) => {
+        const a = e.target.closest('[data-domain]');
+        held = !!a;
+        if (a) show(LANDING_DOMAINS.findIndex(d => d.key === a.dataset.domain));
+    };
+    const leave = () => { held = false; };
+    ticker.addEventListener('pointerover', point);
+    ticker.addEventListener('focusin', point);
+    ticker.addEventListener('pointerleave', leave);
+    ticker.addEventListener('focusout', leave);
+    const timer = calm ? 0 : setInterval(() => {
+        if (held || id !== null || out >= 0 || document.hidden || !stage.classList.contains('is-live')) return;
+        show((top + 1) % LANDING_DOMAINS.length);
+    }, 4200);
+    return () => {
+        clearInterval(timer);
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+    };
+}
+
+// Stage 6: the stage's own question, put to the reader. The slider lights the
+// one of the four that fits, and picking one of the four moves the slider.
+const LANDING_VARIES = [
+    'The same steps every time.',
+    'A new question each time, one answer.',
+    'The same goal, a different route.',
+    'A case nobody planned for.',
+];
+function setupLandingSlider() {
+    const range = document.getElementById('lp-vary'), says = document.getElementById('lp-vary-says');
+    const row = document.querySelector('.lp-beats-4');
+    if (!range || !says || !row) return;
+    const beats = [...row.children], stage = row.closest('.lp-stage');
+    const names = beats.map(b => b.querySelector('.lp-beat-term').textContent);
+    let on = -1, timer = 0;
+    const light = () => {
+        range.style.setProperty('--at', range.value / 3);
+        const n = Math.round(range.value);
+        if (n === on) return;
+        on = n;
+        beats.forEach((b, k) => b.classList.toggle('is-on', k === n));
+        says.textContent = LANDING_VARIES[n];
+        range.setAttribute('aria-valuetext', `${LANDING_VARIES[n]} ${names[n]}`);
+    };
+    const set = (v) => { range.value = Math.max(0, Math.min(3, v)); light(); };
+    // Until the reader has touched it, all four read alike.
+    const taken = () => { clearInterval(timer); row.classList.add('is-picking'); };
+    range.addEventListener('input', () => { taken(); light(); });
+    // It drags freely, but a key goes to the next of the four.
+    range.addEventListener('keydown', (e) => {
+        const n = Math.round(range.value);
+        const to = { ArrowRight: n + 1, ArrowUp: n + 1, PageUp: n + 1, ArrowLeft: n - 1, ArrowDown: n - 1, PageDown: n - 1, Home: 0, End: 3 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        taken(); set(to);
+    });
+    beats.forEach((b, k) => b.addEventListener('click', () => { taken(); set(k); }));
+    set(0);
+    // A phone shows one of the four at a time, so there it moves on by itself
+    // until it is taken hold of.
+    if (window.matchMedia('(max-width: 560px)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        timer = setInterval(() => {
+            if (!document.hidden && stage.classList.contains('is-live')) set((on + 1) % 4);
+        }, 3600);
+        Cleanup.add(() => clearInterval(timer));
+    }
+}
 
 function renderLandingPage() {
     Head.set({ title: '', description: CONFIG.siteDescription });
@@ -1354,17 +1564,17 @@ function renderLandingPage() {
                      two share a rule. -->
                 <div class="lp-beats">
                     <div class="lp-beat reveal">
-                        ${LANDING_DIAGRAMS.repetition}
+                        ${sceneBox('repetition')}
                         <span class="lp-beat-term">Repetition</span>
                         <span class="lp-beat-note">what gets done again</span>
                     </div>
                     <div class="lp-beat reveal">
-                        ${LANDING_DIAGRAMS.strength}
+                        ${sceneBox('strength')}
                         <span class="lp-beat-term">Strength</span>
                         <span class="lp-beat-note">what the doing leaves behind</span>
                     </div>
                     <div class="lp-beat reveal">
-                        ${LANDING_DIAGRAMS.decay}
+                        ${sceneBox('decay')}
                         <span class="lp-beat-term">Decay</span>
                         <span class="lp-beat-note">what is allowed to go</span>
                     </div>
@@ -1403,9 +1613,11 @@ function renderLandingPage() {
                     <div>
                         <p class="lp-kicker reveal">04 — Transfer</p>
                         <h2 class="reveal">The domain is the variable</h2>
+                        <p class="lp-lead reveal">Every domain keeps part of the last one and rebuilds the rest.
+                            Knowing which is which is the whole skill.</p>
+                        <p class="lp-layer-say reveal" id="lp-layer-say" aria-live="polite">${window.matchMedia('(hover: hover)').matches ? 'Point at' : 'Tap'} a layer to lift it out.</p>
                     </div>
-                    <p class="lp-lead reveal">Every domain keeps part of the last one and rebuilds the rest.
-                        Knowing which is which is the whole skill.</p>
+                    ${LANDING_STACK}
                 </header>
             </div>
             <div class="lp-ticker" id="lp-ticker"></div>
@@ -1455,27 +1667,34 @@ function renderLandingPage() {
                         makes it cheap. Orchestration is choosing which of these a task actually needs, and
                         holding the plan while it runs.</p>
                 </header>
+                <div class="lp-vary reveal">
+                    <label for="lp-vary">How much does the work vary?</label>
+                    <output id="lp-vary-says" for="lp-vary"></output>
+                    <p class="lp-key">Plan above, work below.
+                        <span class="bio">Decided by a person</span><span class="ai">Decided by the machine</span></p>
+                    <input type="range" id="lp-vary" min="0" max="3" step="0.01" value="0">
+                </div>
                 <div class="lp-beats lp-beats-4">
                     <div class="lp-beat reveal">
-                        ${LANDING_DIAGRAMS.automation}
+                        ${sceneBox('automation')}
                         <span class="lp-beat-term">Automation</span>
                         <span class="lp-beat-note">every step written down in advance. Perfect while the
                             inputs hold, and free to repeat forever.</span>
                     </div>
                     <div class="lp-beat reveal">
-                        ${LANDING_DIAGRAMS.chatbot}
+                        ${sceneBox('chatbot')}
                         <span class="lp-beat-term">Chatbot</span>
                         <span class="lp-beat-note">answers when asked, and only that. No goal, no action,
                             no memory of why.</span>
                     </div>
                     <div class="lp-beat reveal">
-                        ${LANDING_DIAGRAMS.agent}
+                        ${sceneBox('agent')}
                         <span class="lp-beat-term">Agent</span>
                         <span class="lp-beat-note">given a goal, it picks the steps inside bounds someone
                             set, and stops when the goal is met.</span>
                     </div>
                     <div class="lp-beat reveal">
-                        ${LANDING_DIAGRAMS.agentic}
+                        ${sceneBox('agentic')}
                         <span class="lp-beat-term">Agentic</span>
                         <span class="lp-beat-note">plans, runs, checks its own work, and decides when it is
                             done. For the cases nobody wrote a pipeline for.</span>
@@ -1602,6 +1821,8 @@ function renderLandingPage() {
     renderLandingChart();
     renderLandingEras();
     renderLandingTicker();
+    setupLandingScenes();
+    setupLandingSlider();
     renderLandingWork();
     setupLandingSections(app);
     const syncPhase = setupLandingScroll();
@@ -1662,8 +1883,25 @@ function setupLandingPointer() {
         at = e.timeStamp; px = e.clientX; py = e.clientY;
         if (window.NeuralBG && window.NeuralBG.poke) window.NeuralBG.poke(px, py);
     };
+    // A click or a tap on the open page, the figures included, sends a wave out
+    // from that point: each cell it reaches fires. Not at the end of a drag, and
+    // not on anything that has a use of its own.
+    let dx = 0, dy = 0;
+    const onDown = (e) => { dx = e.clientX; dy = e.clientY; };
+    const onClick = (e) => {
+        if (!(e.target instanceof Element) || !e.target.closest('.landing')) return;
+        if (e.target.closest('a, button, input, label, .lp-beats-4, .lp-stack')) return;
+        if (Math.abs(e.clientX - dx) + Math.abs(e.clientY - dy) > 6 || String(window.getSelection())) return;
+        if (window.NeuralBG && window.NeuralBG.burst) window.NeuralBG.burst(e.clientX, e.clientY);
+    };
     window.addEventListener('pointermove', onMove, { passive: true });
-    Cleanup.add(() => window.removeEventListener('pointermove', onMove));
+    window.addEventListener('pointerdown', onDown, { passive: true });
+    window.addEventListener('click', onClick);
+    Cleanup.add(() => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerdown', onDown);
+        window.removeEventListener('click', onClick);
+    });
 }
 
 // The figure can be taken hold of: drag it round, flick it to spin it faster, tap
@@ -1941,23 +2179,24 @@ function renderLandingEras() {
 // directions; the track is duplicated so the wrap point is invisible, and the
 // duplicate is hidden from assistive tech so topics aren't announced twice.
 // Motion is pure CSS (no rAF) so it never competes with the canvas.
+// The third entry is the layer the topic belongs to on the stack above it.
 const LANDING_TOPICS = [
-    ['Indonesian regulations', 'indonesian-laws'],
-    ['French case law', 'french-case-law'],
-    ['Financial statements', 'financial-statement-scraping'],
-    ['Medical scans', 'carys'],
+    ['Indonesian regulations', 'indonesian-laws', 'law'],
+    ['French case law', 'french-case-law', 'law'],
+    ['Financial statements', 'financial-statement-scraping', 'finance'],
+    ['Medical scans', 'carys', 'medicine'],
     ['Office documents', 'syn'],
-    ['Japanese laws', 'japanese-laws'],
-    ['Broker transactions', 'broker-transaction-automation'],
+    ['Japanese laws', 'japanese-laws', 'law'],
+    ['Broker transactions', 'broker-transaction-automation', 'finance'],
     ['Quantum chemistry', 'orca-viewer'],
     ['Graphic design', 'folio'],
-    ['EU court judgments', 'eu-case-law'],
-    ['Speech', 'qwen-omni'],
-    ['US federal rules', 'us-federal-register'],
-    ['Chest X-rays', 'covid-19-detection'],
-    ['Crypto markets', 'kestrel'],
-    ['Swedish parliament', 'swedish-parliamentary-record'],
-    ['Invoices', 'business-documents'],
+    ['EU court judgments', 'eu-case-law', 'law'],
+    ['Speech', 'qwen-omni', 'speech'],
+    ['US federal rules', 'us-federal-register', 'law'],
+    ['Chest X-rays', 'covid-19-detection', 'medicine'],
+    ['Crypto markets', 'kestrel', 'finance'],
+    ['Swedish parliament', 'swedish-parliamentary-record', 'law'],
+    ['Invoices', 'business-documents', 'finance'],
     ['World events', 'thoth'],
     ['Facial identity', 'facial-recognition-large'],
 ];
@@ -1999,8 +2238,8 @@ function renderLandingTicker() {
     // a subject nothing was ever built for would be a lie in the shop window.
     // Each one links to the work it names, which is what makes it evidence. A
     // slug that leaves the manifest fails the e2e test.
-    const topic = ([text, slug], clone) =>
-        `<a class="lp-topic" href="#/post/${slug}"${clone ? ' tabindex="-1"' : ''}>${Utils.escapeHtml(text)}</a>`;
+    const topic = ([text, slug, domain], clone) =>
+        `<a class="lp-topic" href="#/post/${slug}"${domain ? ` data-domain="${domain}"` : ''}${clone ? ' tabindex="-1"' : ''}>${Utils.escapeHtml(text)}</a>`;
     const group = (items, clone) =>
         `<div class="lp-ticker-group"${clone ? ' aria-hidden="true"' : ''}>${items.map(t => topic(t, clone)).join('')}</div>`;
     const row = (items, dir) => `

@@ -388,6 +388,11 @@ function createEngine(ENV) {
         STIM_REACH: 130,
         STIM_EVERY: 7,
         STIM_EXTRA: 24,
+        // A burst: a wave out from a click, px a tick and how far it goes, and
+        // how many more signals it may add on top of that.
+        BURST_SPEED: 11,
+        BURST_REACH: 420,
+        BURST_EXTRA: 40,
         // 200, not 150. A head graph needs one cell per junction and the
         // reference has 89 of them; 150 yields ~75 bio cells, which cannot fill
         // it, and a graph with empty junctions is broken rather than sparse.
@@ -3570,21 +3575,22 @@ function createEngine(ENV) {
 
     // ── Stimulus: the page making particular cells fire ──
     //
-    // Two entry points, both of which only ever ADD signals to cells that are
+    // Three entry points, all of which only ever ADD signals to cells that are
     // already there. Nothing is moved:
     //   poke(x, y)    the cell nearest a point on the screen — the pointer.
+    //   burst(x, y)   every cell round a point, nearest first — a click.
     //   focus(area)   the cells in part of the held figure, for as long as it
     //                 is set — the copy naming that part.
     // `area` is { u, v, ru, rv }: an ellipse in fractions of the figure's own
     // box, so it means the same place at every size and in both layouts.
-    function fireFrom(i, max) {
+    function fireFrom(i, max, extra = CFG.STIM_EXTRA) {
         const n = neurons[i];
         // Never a ghost: its lit wires would be drawn right across the figure.
         if (!n || n.presence < 0.5) return;
         n.pulseUntil = tick + CFG.ARRIVAL_PULSE_FRAMES;
         // Over the ambient cap, or a busy figure would answer the page with
         // nothing; bounded, so a pointer cannot flood it.
-        const cap = Math.round(CFG.MAX_SIGNALS * sigMaxMul) + CFG.STIM_EXTRA;
+        const cap = Math.round(CFG.MAX_SIGNALS * sigMaxMul) + extra;
         const from = connections.length ? Math.floor(Math.random() * connections.length) : 0;
         for (let k = 0; k < connections.length && max > 0 && signals.length < cap; k++) {
             const conn = connections[(from + k) % connections.length];
@@ -3604,6 +3610,26 @@ function createEngine(ENV) {
             if (d < d2) { d2 = d; best = i; }
         }
         if (best >= 0) fireFrom(best, 3);
+    }
+
+    let waves = [];
+    function burst(x, y) {
+        if (reducedMotion || !active || !projSx) return;
+        if (waves.length > 2) waves.shift();
+        waves.push({ x, y, r: 0 });
+    }
+    function updateWaves(dt) {
+        if (!waves.length) return;
+        for (const w of waves) {
+            const from = w.r;
+            w.r += CFG.BURST_SPEED * dt;
+            for (let i = 0; i < neurons.length; i++) {
+                if (neurons[i].presence < 0.5 || neurons[i].formVis < 0.5) continue;
+                const d = Math.hypot(projSx[i] - w.x, projSy[i] - w.y);
+                if (d >= from && d < w.r) fireFrom(i, d < CFG.STIM_REACH ? 3 : 1, CFG.STIM_EXTRA + CFG.BURST_EXTRA);
+            }
+        }
+        waves = waves.filter(w => w.r < CFG.BURST_REACH);
     }
 
     function setFocus(area) {
@@ -4879,6 +4905,7 @@ function createEngine(ENV) {
 
         if (!reducedMotion) {
             updateFocus(dt);
+            updateWaves(dt);
             updateSignals(dt);
             updateNumberBubbles(dt);
         }
@@ -4918,6 +4945,7 @@ function createEngine(ENV) {
         },
         setTheme(dark) { darkTheme = !!dark; refreshInk(); },
         poke,
+        burst,
         setFocus,
         grab, turnBy,
         holdSpin() { spinHeld = !spinHeld; },
@@ -4974,6 +5002,7 @@ if (IN_WORKER) {
             case 'theme':  engine.setTheme(m.dark); break;
             case 'resize': engine.resize(m.w, m.h, m.ratio); break;
             case 'poke':   engine.poke(m.x, m.y); break;
+            case 'burst':  engine.burst(m.x, m.y); break;
             case 'focus':  engine.setFocus(m.area); break;
             case 'grab':   engine.grab(m.on, m.v); break;
             case 'turn':   engine.turnBy(m.a, m.b); break;
@@ -5138,6 +5167,7 @@ function startInWorker(el) {
         setTheme(dark) { post({ type: 'theme', dark }); },
         resize(w, h, ratio) { post({ type: 'resize', w, h, ratio }); },
         poke(x, y) { post({ type: 'poke', x, y }); },
+        burst(x, y) { post({ type: 'burst', x, y }); },
         setFocus(area) { post({ type: 'focus', area }); },
         grab(on, v) { post({ type: 'grab', on, v }); },
         turnBy(a, b) { post({ type: 'turn', a, b }); },
@@ -5195,6 +5225,8 @@ const api = window.NeuralBG = {
     // Make cells fire: the one nearest a viewport point, or — until cleared
     // with null — those in part of the held figure. See Stimulus.
     poke(x, y) { if (backend) backend.poke(x, y); },
+    // A wave of firing out from a point.
+    burst(x, y) { if (backend) backend.burst(x, y); },
     focus(area) { if (backend) backend.setFocus(area || null); },
     // The figure on screen, as a box in viewport px, or null; `onfigure` hears
     // when that changes. Take hold of it, turn it (radians about its upright
