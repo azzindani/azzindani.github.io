@@ -1554,8 +1554,11 @@ GitHub repos and 34 HuggingFace ones while the profiles held 52 and 92.
 - **Left out on purpose:** the `RAW_*` datasets (22 source dumps behind the
   legal corpora, one per publisher, which would bury the feed), and repos with
   no README or card, whose page here would be empty.
-- **Dates:** a GitHub repo's last commit; for a legal corpus the snapshot date
-  its card states; otherwise the last update on HuggingFace.
+- **Dates:** a GitHub repo's last commit; for a legal corpus the day it
+  was FIRST published, from Ravel's history (`datasets: ... published`);
+  otherwise the last update on HuggingFace. A card edit moves "last updated" on
+  all 21 corpora at once, and the hero's "Latest dataset" showed the oldest one
+  because of it.
 - The legal corpora share `collection: "legal-corpora"` and the `rag` tag.
 
 When you edit the manifest manually, keep it sorted by date (descending) —

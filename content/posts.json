@@ -72,9 +72,53 @@
       "draft": false
     },
     {
-      "slug": "indonesian-laws",
-      "title": "Indonesian Laws",
-      "description": "Indonesian laws and regulations at every level, national to city, retrieval-ready: 1,286,238 cited passages from 45,179 regulations.",
+      "slug": "french-case-law",
+      "title": "French Case Law",
+      "description": "Decisions of the French national courts, 1805 to 2026: 1,444,545 cited passages from 1,187,092 decisions.",
+      "date": "2026-12-20",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "case-law",
+        "france",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/FR_CASELAW_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "eu-case-law",
+      "title": "EU Case Law",
+      "description": "Judgments of the EU Court of Justice and General Court in English, 1954 to 2026: 210,871 cited passages from 17,595 documents.",
+      "date": "2026-12-20",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "case-law",
+        "european-union",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/EU_CASELAW_2612",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "finnish-statutes",
+      "title": "Finnish Statutes",
+      "description": "Finnish statutes never amended since enactment: 47,244 passages from 3,927 statutes. A partial set, and labelled as one.",
       "date": "2026-12-20",
       "category": "datasets",
       "tags": [
@@ -83,12 +127,34 @@
         "legal",
         "rag",
         "legislation",
-        "indonesia",
+        "finland",
         "embeddings"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_RAG_2611",
+      "repo": "https://huggingface.co/datasets/Azzindani/FI_LAWS_2612",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "cnil-decisions",
+      "title": "CNIL Decisions",
+      "description": "Deliberations of the French data-protection authority, 1979 to 2026: 14,675 passages.",
+      "date": "2026-12-20",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "data-protection",
+        "france",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/FR_CNIL_2611",
       "kind": "project",
       "collection": "legal-corpora",
       "draft": false
@@ -115,23 +181,23 @@
       "draft": false
     },
     {
-      "slug": "eu-case-law",
-      "title": "EU Case Law",
-      "description": "Judgments of the EU Court of Justice and General Court in English, 1954 to 2026: 210,871 cited passages from 17,595 documents.",
-      "date": "2026-12-05",
+      "slug": "french-official-journal",
+      "title": "French Official Journal",
+      "description": "Every text the Journal officiel has published since 1990: 2,578,614 passages from 966,585 texts.",
+      "date": "2026-12-12",
       "category": "datasets",
       "tags": [
         "huggingface",
         "dataset",
         "legal",
         "rag",
-        "case-law",
-        "european-union",
+        "gazette",
+        "france",
         "embeddings"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/EU_CASELAW_2612",
+      "repo": "https://huggingface.co/datasets/Azzindani/FR_GAZETTE_2611",
       "kind": "project",
       "collection": "legal-corpora",
       "draft": false
@@ -140,7 +206,7 @@
       "slug": "swedish-parliamentary-record",
       "title": "Swedish Parliamentary Record",
       "description": "The documents Swedish law is made through: 1,536,952 passages from 306,324 bills, reports, motions and records.",
-      "date": "2026-12-05",
+      "date": "2026-12-10",
       "category": "datasets",
       "tags": [
         "huggingface",
@@ -158,10 +224,32 @@
       "draft": false
     },
     {
+      "slug": "french-collective-agreements",
+      "title": "French Collective Agreements",
+      "description": "French collective labour agreements in force: 216,697 passages from 31,213 texts.",
+      "date": "2026-12-06",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "labour-law",
+        "france",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/FR_AGREEMENTS_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
       "slug": "austrian-laws",
       "title": "Austrian Laws",
       "description": "Austrian federal law in force, consolidated: 173,875 passages with citations and embeddings.",
-      "date": "2026-12-05",
+      "date": "2026-12-06",
       "category": "datasets",
       "tags": [
         "huggingface",
@@ -175,28 +263,6 @@
       "image": "",
       "type": "repo",
       "repo": "https://huggingface.co/datasets/Azzindani/AT_LAWS_2612",
-      "kind": "project",
-      "collection": "legal-corpora",
-      "draft": false
-    },
-    {
-      "slug": "taiwanese-laws",
-      "title": "Taiwanese Laws",
-      "description": "Every law and order in force in Taiwan: 170,329 passages from 8,283 texts.",
-      "date": "2026-12-05",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "legal",
-        "rag",
-        "legislation",
-        "taiwan",
-        "embeddings"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/TW_LAWS_2612",
       "kind": "project",
       "collection": "legal-corpora",
       "draft": false
@@ -224,9 +290,9 @@
       "draft": false
     },
     {
-      "slug": "finnish-statutes",
-      "title": "Finnish Statutes",
-      "description": "Finnish statutes never amended since enactment: 47,244 passages from 3,927 statutes. A partial set, and labelled as one.",
+      "slug": "taiwanese-laws",
+      "title": "Taiwanese Laws",
+      "description": "Every law and order in force in Taiwan: 170,329 passages from 8,283 texts.",
       "date": "2026-12-05",
       "category": "datasets",
       "tags": [
@@ -235,12 +301,12 @@
         "legal",
         "rag",
         "legislation",
-        "finland",
+        "taiwan",
         "embeddings"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/FI_LAWS_2612",
+      "repo": "https://huggingface.co/datasets/Azzindani/TW_LAWS_2612",
       "kind": "project",
       "collection": "legal-corpora",
       "draft": false
@@ -249,7 +315,7 @@
       "slug": "uk-acts",
       "title": "UK Acts",
       "description": "UK Public General Acts in force, 1801 to 2026: 250,244 passages from 3,470 Acts.",
-      "date": "2026-12-04",
+      "date": "2026-12-05",
       "category": "datasets",
       "tags": [
         "huggingface",
@@ -290,10 +356,32 @@
       "draft": false
     },
     {
+      "slug": "us-federal-register",
+      "title": "US Federal Register",
+      "description": "Every daily issue from 2017 to 2025: 532,017 passages from 248,761 rules, proposals, notices and presidential documents.",
+      "date": "2026-11-29",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "regulation",
+        "usa",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/US_FR_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
       "slug": "spanish-laws",
       "title": "Spanish Laws",
       "description": "Spanish consolidated legislation, state and regional: 525,866 passages from 12,498 laws.",
-      "date": "2026-11-28",
+      "date": "2026-11-29",
       "category": "datasets",
       "tags": [
         "huggingface",
@@ -315,7 +403,7 @@
       "slug": "eu-laws",
       "title": "EU Laws",
       "description": "EU legal acts in force, in English: 290,367 passages from 23,289 acts.",
-      "date": "2026-11-28",
+      "date": "2026-11-29",
       "category": "datasets",
       "tags": [
         "huggingface",
@@ -329,28 +417,6 @@
       "image": "",
       "type": "repo",
       "repo": "https://huggingface.co/datasets/Azzindani/EU_LAWS_2611",
-      "kind": "project",
-      "collection": "legal-corpora",
-      "draft": false
-    },
-    {
-      "slug": "us-federal-register",
-      "title": "US Federal Register",
-      "description": "Every daily issue from 2017 to 2025: 532,017 passages from 248,761 rules, proposals, notices and presidential documents.",
-      "date": "2026-11-28",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "legal",
-        "rag",
-        "regulation",
-        "usa",
-        "embeddings"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/US_FR_2611",
       "kind": "project",
       "collection": "legal-corpora",
       "draft": false
@@ -371,6 +437,28 @@
       "type": "repo",
       "repo": "https://github.com/azzindani/Thoth",
       "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "french-laws",
+      "title": "French Laws",
+      "description": "French codes, laws and decrees in force: 787,485 passages from 121,463 texts.",
+      "date": "2026-11-23",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "france",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/FR_LAWS_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
       "draft": false
     },
     {
@@ -430,6 +518,28 @@
       "draft": false
     },
     {
+      "slug": "german-laws",
+      "title": "German Laws",
+      "description": "Every German federal law and ordinance in force: 126,041 passages from 6,146 texts.",
+      "date": "2026-11-22",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "germany",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/DE_LAWS_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
       "slug": "japanese-laws",
       "title": "Japanese Laws",
       "description": "Every Japanese law in force, from the Constitution to ministerial ordinances: 519,066 passages from 8,994 laws.",
@@ -452,10 +562,10 @@
       "draft": false
     },
     {
-      "slug": "german-laws",
-      "title": "German Laws",
-      "description": "Every German federal law and ordinance in force: 126,041 passages from 6,146 texts.",
-      "date": "2026-11-22",
+      "slug": "canadian-laws",
+      "title": "Canadian Laws",
+      "description": "Consolidated federal Acts and regulations of Canada, in English: 154,094 passages from 5,874 instruments.",
+      "date": "2026-11-21",
       "category": "datasets",
       "tags": [
         "huggingface",
@@ -463,12 +573,12 @@
         "legal",
         "rag",
         "legislation",
-        "germany",
+        "canada",
         "embeddings"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/DE_LAWS_2611",
+      "repo": "https://huggingface.co/datasets/Azzindani/CA_LAWS_2611",
       "kind": "project",
       "collection": "legal-corpora",
       "draft": false
@@ -497,10 +607,10 @@
       "draft": false
     },
     {
-      "slug": "canadian-laws",
-      "title": "Canadian Laws",
-      "description": "Consolidated federal Acts and regulations of Canada, in English: 154,094 passages from 5,874 instruments.",
-      "date": "2026-11-16",
+      "slug": "indonesian-laws",
+      "title": "Indonesian Laws",
+      "description": "Indonesian laws and regulations at every level, national to city, retrieval-ready: 1,286,238 cited passages from 45,179 regulations.",
+      "date": "2026-11-21",
       "category": "datasets",
       "tags": [
         "huggingface",
@@ -508,122 +618,12 @@
         "legal",
         "rag",
         "legislation",
-        "canada",
+        "indonesia",
         "embeddings"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/CA_LAWS_2611",
-      "kind": "project",
-      "collection": "legal-corpora",
-      "draft": false
-    },
-    {
-      "slug": "french-case-law",
-      "title": "French Case Law",
-      "description": "Decisions of the French national courts, 1805 to 2026: 1,444,545 cited passages from 1,187,092 decisions.",
-      "date": "2026-11-08",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "legal",
-        "rag",
-        "case-law",
-        "france",
-        "embeddings"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/FR_CASELAW_2611",
-      "kind": "project",
-      "collection": "legal-corpora",
-      "draft": false
-    },
-    {
-      "slug": "french-official-journal",
-      "title": "French Official Journal",
-      "description": "Every text the Journal officiel has published since 1990: 2,578,614 passages from 966,585 texts.",
-      "date": "2026-11-08",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "legal",
-        "rag",
-        "gazette",
-        "france",
-        "embeddings"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/FR_GAZETTE_2611",
-      "kind": "project",
-      "collection": "legal-corpora",
-      "draft": false
-    },
-    {
-      "slug": "french-laws",
-      "title": "French Laws",
-      "description": "French codes, laws and decrees in force: 787,485 passages from 121,463 texts.",
-      "date": "2026-11-08",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "legal",
-        "rag",
-        "legislation",
-        "france",
-        "embeddings"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/FR_LAWS_2611",
-      "kind": "project",
-      "collection": "legal-corpora",
-      "draft": false
-    },
-    {
-      "slug": "french-collective-agreements",
-      "title": "French Collective Agreements",
-      "description": "French collective labour agreements in force: 216,697 passages from 31,213 texts.",
-      "date": "2026-11-08",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "legal",
-        "rag",
-        "labour-law",
-        "france",
-        "embeddings"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/FR_AGREEMENTS_2611",
-      "kind": "project",
-      "collection": "legal-corpora",
-      "draft": false
-    },
-    {
-      "slug": "cnil-decisions",
-      "title": "CNIL Decisions",
-      "description": "Deliberations of the French data-protection authority, 1979 to 2026: 14,675 passages.",
-      "date": "2026-11-08",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "legal",
-        "rag",
-        "data-protection",
-        "france",
-        "embeddings"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/FR_CNIL_2611",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_RAG_2611",
       "kind": "project",
       "collection": "legal-corpora",
       "draft": false
