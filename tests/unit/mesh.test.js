@@ -20,6 +20,13 @@ describe('figure meshes', () => {
         });
     }
 
+    it('has a neuron for every vertex of every figure', () => {
+        const spare = Number(src.match(/SMALL_COUNT: (\d+)/)[1]);
+        for (const fig of ['BRAIN', 'HEAD', 'ARM']) {
+            expect(spare).toBeGreaterThanOrEqual(nums(`${fig}_MESH_XY`).length / 2);
+        }
+    });
+
     it('is drawn with straight lines only', () => {
         expect(src).not.toMatch(/quadraticCurveTo|bezierCurveTo/);
     });

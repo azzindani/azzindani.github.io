@@ -721,7 +721,7 @@ nose — is 0. `drawJunctionWires` strokes one path per digit: width from
 `JUNCTION_ALPHA_BACK` (0.25). Width carries the depth more than alpha does — a
 faded line reads as dirt, a thin one as distance.
 
-**It has more vertices than cells: `GRAPH_FIGURES.junctions`.** 533 vertices
+**It has more vertices than LARGE cells: `GRAPH_FIGURES.junctions`.** 533 vertices
 against ~110 bio cells, and no node budget can be raised to meet it —
 `NEURON_COUNT` is capped by stage 0's O(n^2) wiring. So:
 
@@ -733,10 +733,10 @@ against ~110 bio cells, and no node budget can be raised to meet it —
 - `drawJunctionWires` draws EVERY edge of the figure, cell-to-cell ones
   included, so the whole mesh takes one depth treatment; the wire loop draws a
   signal's route again only while the signal is on it.
-- **Signals run along the mesh, between cells** (`junctionLinks`), and the
-  bare vertices are skinned to the cells (`junctionSkin`), so the mesh flies
-  in and scatters with them. Once formed it HOLDS STILL — see "Junction
-  figures hold still and fire" below.
+- **Signals run along the mesh, between the large cells** (`junctionLinks`).
+  Every other vertex carries a small cell ("Assembling and turning" below), so
+  the mesh flies in and scatters with its neurons. Once formed it HOLDS STILL —
+  see "Junction figures hold still and fire" below.
 - Every wire in the mesh is straight, so cell-to-cell wires meet the junction
   wires beside them.
 - **Everything scales with the drawn size.** The cell COUNT follows the drawn
@@ -754,27 +754,9 @@ against ~110 bio cells, and no node budget can be raised to meet it —
 - Per-frame, every vertex is placed once into a scratch array
   (`placeJunctions`), not once per edge end; that took stage 5's p90 frame
   back to the baseline's.
-- **A wire waits for its pieces to meet.** While a figure assembles, its
-  vertices fly in with their cells (`junctionSkin`), so a wire between two
-  vertices carried by different cells is stretched across the screen. Each
-  bucketed edge carries a squared limit (twice its resting length plus 12px)
-  and is skipped past it, so the figure arrives as pieces that join as they
-  land, and a formed figure never trips it. (Before the vertices were
-  skinned, they sat still on the figure from the first frame and only
-  cell-to-mesh wires could stretch; the limit was written for that.) That is a LOOK fix, not a speed one, and it was written as a
-  speed one first: an A/B with the wires switched off put the assembly p90 at
-  39ms against 55 with them, but skipping the stretched ones did not move it,
-  and neither did fading the wires in later. What remains is the face's ~1000
-  wires drawn while the departing mesh's wires are still fading out. Measured
-  against `main` (worker canvas, 1440x900 dpr 2, four runs each, medians):
-  assembly p90 40.3 against 34.7 — inside the 10ms round-to-round spread these
-  runs show — holding the face 28.8 against 29.9, a wheel scroll through
-  stages 4-6 47.2 against 49.7, and the PAGE's own frames identical, which is
-  what scrolling feels like. On a 390x844 phone the branch is 60fps everywhere
-  and steadier than `main` while the face assembles (p90 18.4 against 23.3).
-  To repeat it, time the worker's frames by wrapping
-  `self.requestAnimationFrame` through `worker.evaluate`, and alternate the two
-  builds run by run — one run each is noise.
+- **To time an assembly**, wrap the worker's `self.requestAnimationFrame` through
+  `worker.evaluate` and alternate the two builds run by run; one run each is
+  noise.
 
 ### Junction figures hold still and fire
 
@@ -783,8 +765,7 @@ else.** The mesh is a drawing of a solid object — a face, a machine — and a
 solid object does not ripple. The cells pulse and flash as signals arrive, and
 the signals run the mesh lines between them; the wires and the vertices stay
 exactly where the figure put them. The figure still flies in and scatters with
-every transition (the vertices are skinned to the cells, so the mesh travels
-with them); it only stops once it is there.
+every transition (every vertex is a neuron, so the mesh travels with them); it only stops once it is there.
 
 This was got wrong in both directions, each reported on sight:
 
@@ -837,11 +818,6 @@ The fixes, all in `neural-bg.js`:
   the actual mesh lines and lights them as it goes (`strokeRoute`), rather than
   cutting straight across between its two cells. Trails of route signals are
   recorded in screen space.
-- **`junctionSkin` makes the surface travel with the cells.** Each bare vertex
-  follows its 4 nearest cells, weighted `1/(d^2+s^2)` with `s` the mean
-  cell spacing. Inverse-square without the softening put kinks into the face's
-  profile, where a vertex sat almost on one cell and swung with it alone. With
-  the cells held still it now matters only in transit.
 - **The arm fires harder: `sigSpawn` 5, `sigMax` 1.4, cell `scale` 1.35.** It
   has ~90 routes against the face's ~250. `sigSpawn` 1.6 matched the old
   arm's signal count, and once the figure stopped floating it still read as
@@ -1029,15 +1005,25 @@ exactly what `FORM_FLOAT`'s orbit plus the soma radius then spend. 0.44.
 
 ### Assembling and turning (stages 1, 5 and 7)
 
-**A figure is built by its neurons; nothing fades in where it is going to be.**
-~390 of the brain's 500 vertices are bare, and their wires used to fade in
-around the cells once those had nearly landed. The owner asked for "not
-spawning, but neurons assembles". So each bare vertex belongs to one cell
-(`home`, its territory in `junctionLinks`), starts FOLDED into that cell while
-it is still drifting (`UNFOLD_FROM`), and opens out as the cell flies in
-(`placeJunctions`). The patches join where they meet, and leaving plays it
-backwards. The wire fade is over by formation 0.34, while the patches are still
-folded.
+**Every vertex of a figure is a neuron, and the figure is built by them flying
+in.** The owner, in turn: "not spawning, but neurons assembles", then "each
+edges of the wire frame must represent neurons, not some of it". ~110 large
+cells take the spread-out vertices; the **small cells** (`makeSmall`, 540 of
+each kind, a unit test checks that covers every mesh) take all the rest. They
+drift with everything else, each flies to a vertex of its own (`assignSmall`
+pairs them by place, so nobody crosses the screen), and leaving plays it
+backwards. **There are no bare corners; do not bring one back.**
+
+- **A wire is there once its two neurons are near each other** (`KNIT_REACH`) and
+  firms up as they close, so a figure knits itself together out of its cells.
+- **They are not in `neurons`**: that list is wired by proximity, O(n^2). They are
+  flat arrays, drawn in one path per shade (`drawSmall`), four spikes and a core
+  each. The first version built each body as a polygon and cost 3.5x the drawing
+  on a 2D canvas (17.6ms against 5.0); as spikes it costs what the page did
+  without them.
+- **Sized by the room they have** (`SMALL_FIT` of the shortest wire they are on),
+  or the eyes and lips fill in.
+- **A signal lights each one it passes** (`heat`).
 
 **The turn follows the scroll, never the clock.** `*_MESH_Z` is how near each
 vertex is to the viewer; `turnPoint` rotates about the upright axis. A figure
