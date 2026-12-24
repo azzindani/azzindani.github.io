@@ -242,6 +242,20 @@ test('a missing post says so, and a failed load does not call it missing', async
     await expect(page.getByRole('heading', { name: /couldn't load/ })).toBeVisible();
 });
 
+test('a README that failed once is asked for again', async ({ page }) => {
+    let up = false;
+    await page.route(/(raw\.githubusercontent|api\.github)\.com/, r => up
+        ? r.fulfill({ body: 'Loaded this time.', headers: { 'access-control-allow-origin': '*' } })
+        : r.abort());
+    await page.goto('/#/post/vera');
+    await expect(page.locator('.post-content')).toContainText("README didn't load");
+    up = true;
+    await page.goto('/#/collections');
+    await page.locator('.collection-card').first().waitFor();
+    await page.goto('/#/post/vera');
+    await expect(page.locator('.post-content')).toContainText('Loaded this time.');
+});
+
 test('Blog feed only shows blog-kind posts', async ({ page }) => {
     await page.goto('/#/blog');
     await page.locator('.feed-item').first().waitFor();

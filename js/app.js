@@ -529,8 +529,8 @@ const ContentService = {
         // Repo type: fetch README from GitHub/HuggingFace
         if (entry.type === 'repo' && entry.repo) {
             const body = await this.getRepoReadme(entry.repo);
-            const result = { ...entry, body: body || '*README could not be loaded.*' };
-            this._postCache.set(slug, result);
+            const result = { ...entry, body: body || `The README didn't load. It is on [${repoHost(entry.repo)}](${entry.repo}).` };
+            if (body) this._postCache.set(slug, result);
             return result;
         }
 
@@ -579,7 +579,8 @@ const ContentService = {
                     const r = await fetch(`https://api.github.com/repos/${info.owner}/${info.name}/readme`, { headers });
                     if (!r.ok) throw new Error(`GitHub ${r.status}`);
                     const data = await r.json();
-                    body = atob(data.content.replace(/\n/g, ''));
+                    // atob gives bytes, not text: read as text, every accent and emoji broke.
+                    body = new TextDecoder().decode(Uint8Array.from(atob(data.content.replace(/\n/g, '')), c => c.charCodeAt(0)));
                     branch = data.url?.match(/ref=([^&]+)/)?.[1] || 'main';
                 }
             } else if (info.host === 'huggingface') {
@@ -616,9 +617,8 @@ const ContentService = {
             return rewritten;
         } catch (e) {
             console.error('getRepoReadme:', e);
-            const msg = `*README could not be loaded — ${Utils.escapeHtml(e.message || 'unknown error')}.*`;
-            this._readmeCache.set(repoUrl, msg);
-            return msg;
+            // Not cached: one dropped request used to blank this page for the visit.
+            return null;
         }
     },
 
