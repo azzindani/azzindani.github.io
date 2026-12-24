@@ -70,8 +70,8 @@ Two details worth keeping:
   are absolute because crawlers do not resolve a relative `og:image` reliably.
 
   **The card draws the real stage-1 brain, READ from `js/neural-bg.js` at
-  generation time** — `BRAIN_GRAPH_XY1` / `BRAIN_GRAPH_E1`, the 97-node level a
-  desktop budget reaches — rather than a copy of the coordinates, so the card
+  generation time** — `BRAIN_MESH_XY` / `_E` / `_D`, wires weighted by depth as
+  on the canvas — rather than a copy of the coordinates, so the card
   cannot drift from the figure the page draws. It is mirrored the way stage 1
   mirrors it, so the brain faces the copy on its right. Nothing is clipped at
   the edges on purpose: platforms crop OG images further, so a figure bled off
@@ -82,7 +82,8 @@ Two details worth keeping:
   nodes carry bio CELLS — soma, nucleus, neurites biased away from the axon —
   not plain dots, and a receded ai ghost field fills the ground behind the
   copy, which is exactly what stage 1 shows. Two things had to be tuned down
-  to get there: five short neurites per cell across 97 nodes reads as fuzz on a
+  to get there: cells sit on 110 spread vertices, not all 500; five short
+  neurites per cell reads as fuzz on a
   dot rather than as a cell (two or three longer ones read), and a lone ghost
   wire joining two far-apart dots over open ground reads as a scratch on the
   image, so a wire is drawn only where one end is part of a cluster. Everything
@@ -167,7 +168,7 @@ route should appear in the navbar, also add a `<a class="nav-tab">` to
 
 ## Landing page & the neural phase system
 
-`#/` renders `renderLandingPage` (in `js/app.js`). It is seven stages, and
+`#/` renders `renderLandingPage` (in `js/app.js`). It is nine stages, and
 **scroll position drives the shared background canvas** through a matching
 sequence of phases. Every stage is `min-height: 100vh`, because the stages are
 scroll-snap targets and a stage shorter than the viewport leaves slivers of its
@@ -212,6 +213,41 @@ little of it to give; the room is vertical, and it is free. The landing type
 scale is deliberately a step above the rest of the site for that reason — the
 figure beside it is most of a screen tall, and body copy at feed size reads as
 a caption next to it.
+
+### The hero is static HTML
+
+Stage 0 is written in `index.html`, inside `#app`, and that is its only copy:
+`app.js` lifts the markup at load (`LANDING_HERO`) to put it back when a reader
+returns to `/`. It used to be rendered by `renderLandingPage`, which awaited the
+200KB canvas script first, so the headline waited on decoration.
+
+| slow 4G, 4x CPU, 390x844 | before | after |
+| --- | --- | --- |
+| largest contentful paint | ~2.1s | ~0.75s |
+| headline visible | ~1.55s | ~0.74s |
+
+- **An inline script at the top of `<body>`** adds `on-landing` or `boot-route`,
+  so a direct link to another route never flashes the hero.
+- **Nothing on the page may wait for the mesh.** `renderLandingPage` is not
+  async; the mesh activates and takes the current phase when it arrives. Two
+  e2e tests block the scripts to hold this.
+- **The latest row** (`renderLandingLatest`) is the newest post, code, dataset
+  and model from the manifest, so the first screen always shows recent work.
+- Stage 8's live counts are fetched at idle after load, not during it.
+
+### What the copy does to the mesh
+
+- **`data-fire="u,v,ru,rv"`** on a card or an era is an ellipse in fractions of
+  the figure's box as drawn. Hovering or focusing it, or its stage arriving,
+  fires the cells inside (`NeuralBG.focus`): Memory lights the temporal lobe,
+  Reflex the cerebellum, Judgment the frontal lobe. Change a figure's mesh and
+  these want re-measuring from a capture.
+- **The pointer** fires cells near it (`NeuralBG.poke`, `STIM_*` in `CFG`). Both
+  only launch signals; no cell is ever moved.
+- **Every topic in `LANDING_TOPICS` links to a real slug** and each card carries
+  its live entry count. An e2e test checks every one against the manifest.
+- **Stages 2 and 6 draw what they say** (`LANDING_DIAGRAMS`): inline SVG animated
+  in CSS, running only while the stage has `.is-live`.
 
 ### Panel type: rem at the ends, cqi in between
 
@@ -258,7 +294,7 @@ viewport**.
 
 The fix is box, not type — the cards were **61% of that panel** (3 × 137px) and
 shrinking their copy to fit is the wrong trade when there is padding to give
-back. Two tiers, `max-height: 820px` and `max-height: 760px`, tighten stage
+back. Two tiers, `max-height: 880px` and `max-height: 760px`, tighten stage
 padding, panel padding and card padding. **56px is the floor for the stage's
 top padding**: it is exactly `--nav-height`, and below it a full panel runs
 under the navbar. After: every stage fits every viewport tested, worst case
@@ -308,7 +344,7 @@ the panel, or the panel reads as closer to the screen edge than to the mesh.
 | Stage | Mesh state                                   | Content      | Argues                          |
 | ----- | -------------------------------------------- | ------------ | ------------------------------- |
 | 0     | full mesh, drifting                          | hero, title  | Empowering Artificial Intelligence |
-| 1     | bio figure + ai ghost, **brain graph**       | panel right  | anatomy — specialised parts     |
+| 1     | bio figure + ai ghost, **brain mesh**        | panel right  | anatomy — specialised parts     |
 | 2     | recombined, drifting                         | full width   | plasticity — learning is physical |
 | 3     | ai figure + bio ghost, **network band**      | panel below  | accumulation — nothing replaced |
 | 4     | recombined, drifting                         | full width   | transfer — the domain varies    |
@@ -345,20 +381,21 @@ The stages carry **no boxes**. Every stage used to be the same white frosted
 card floating on the mesh — eight in a row, a flat rhythm, and a frame
 competing with the figure beside it. The copy now sits on the page:
 
-- **The scrim is what keeps it legible.** `.lp-panel::before` (and
-  `.lp-hero-inner::before`) is a blurred box of `--scrim-rgb` at ~0.9 behind
-  the copy, so a wire crossing a letter is muted rather than drawn through it.
-  A blurred BOX, not a radial gradient: an ellipse that fits a block's sides
-  leaves its corners — the kicker, the last card — outside it. `--scrim-rgb`
-  is set per theme close to `--wash-core`, so the glow has no visible edge; the
-  first dark value (14,20,38) was darker than the wash's centre and showed as
-  a faint rectangle on the wide stages.
+- **The scrim is what keeps it legible.** `.lp-panel::before` mutes a wire that
+  crosses a letter. It is painted with the WASH ITSELF (`--wash`, sized to the
+  viewport and lined up by `--scrim-x/--scrim-y`) under a feathered mask. A flat
+  colour can match a gradient at one point only, so earlier scrims showed as
+  faint rectangles. The hero's fades out at its bottom edge, or it is a strip
+  of the wrong shade while the page turns.
+- **The wide stages open with `.lp-head`**, heading left and lead right. It is
+  one column below 900px, and stage 3's own rule is more specific, so both
+  selectors are in that tier.
 - **The panel padding is still load-bearing** even with no box to fill: it is
   the gutter between the copy and the centre line the figure respects.
 - **Cards are ruled rows** (hairline between entries, an arrow that slides on
   hover), stats are open numbers between vertical rules, and a short rule leads
-  each kicker. Nothing on the page is boxed except the buttons and the ticker
-  chips. The short-viewport tiers restate card padding — keep the left padding
+  each kicker. Nothing on the page is boxed except the buttons; the topics
+  are two rows of large links. The short-viewport tiers restate card padding — keep the left padding
   at 0 there, or the rows indent away from their heading.
 - **The hero title's second line is `.lp-hero-grad`**: bio purple into ai blue,
   the two colours the mesh behind it is drawn in. Markup only; no copy change.
@@ -377,6 +414,10 @@ Below 560px the buttons drop to `11px 18px` so stage 8's pair stays on one row
 (at full padding they were 334px against a 318px panel and stacked at two
 widths), and the ticker's edge fade is a length (`clamp(40px, 12%, 80px)`),
 because 8% of a phone's panel is 27px and the chips read as cut off.
+
+**The landing mesh is drawn stronger than the reading routes'**
+(`--neural-opacity` 0.72 light, 0.8 dark, under `body.on-landing`), and the
+navbar has no `backdrop-filter` here for the reason the panels have none.
 
 **Below 900px the figure heads its stage.** Side by side there is no room, and
 full-width copy used to sit ON the figure, so phones saw the brain, the face
@@ -522,9 +563,9 @@ Two more rules the copy earns the hard way, both from stage 5:
 
 ### Formations
 
-`PHASE_STOPS` entries carry a `shape` name, and there are exactly three:
-`brainGraph`, `headGraph` and `network`. The first two are node-and-edge
-graphs (below); the third is generated from `NETWORK_LEVELS`. No build step,
+`PHASE_STOPS` entries carry a `shape` name, and there are exactly four:
+`brainGraph`, `headGraph`, `armGraph` and `network`. The first three are
+meshes with depth (below); the last is generated from `NETWORK_LEVELS`. No build step,
 no data files — the graph coordinates are static arrays in the source.
 
 **Nothing in the mesh is stroked line work any more.** An earlier version drew
@@ -556,250 +597,61 @@ If a drawn figure is ever wanted again, it is in the history rather than in the
 file — `git log -- js/neural-bg.js`.
 
 
-### The graph figures (stages 1 and 5)
+### The brain mesh (stage 1)
 
-Stages 1 and 5 are not line work. They are **node-and-edge graphs assembled out
-of the neurons themselves** — the cells sit on the nodes, `formEdges` supplies
-the wiring, and nothing is stroked for either. There is no offscreen shell,
-because there is no static line work left in the file at all.
-Stage 1 is a brain in lateral view, stage 5 a face mask in three-quarter view (see "The face mesh (stage 5)"), and both
-run through `buildGraphShape` — the entry in `GRAPH_FIGURES` carries the levels,
-the fit constants, whether to mirror, and the cell size.
+A real 3D brain seen from its left, mirrored to face the copy: cerebrum,
+cerebellum and stem, 500 vertices / 1167 edges, a junction figure like the face
+and the arm. Two steps:
 
-**Where the data came from.** A low-poly brain graphic, which turned out not to
-be paths at all: it is one gradient rectangle clipped by two clipPaths, so every
-circle and line lives as a subpath of `clip-1` (`clip-2` is an exact duplicate).
-The strokes had been unioned before export, so there is no subpath per line —
-each outline wraps a node together with several of its lines, and reading them
-directly yields "bars" 150 units wide. Two things made it recoverable:
+- **`tools/derive-brain.py`** (run once, needs numpy/scipy/scikit-image/
+  fast-simplification) turns the ICBM 152 average brain into
+  `tools/data/icbm152-brain.obj`: grey plus white matter, sulci filled to a 5mm
+  floor, marching cubes, quadric simplification to 2300 triangles. The licence
+  is permissive and vendored beside it. FreeSurfer's fsaverage was looked at
+  first and dropped: its terms could not be confirmed, and it has no cerebellum.
+- **`tools/make-brain.js --write`** projects it, drops every edge the viewer
+  cannot see, gives each a depth digit and replaces `BRAIN_MESH_*` in
+  `js/neural-bg.js`. Then re-run `tools/make-og-card.js`.
 
-- **Nodes** are the holes inside the rings, which *are* separate subpaths. Round
-  loops with a radius that barely varies give the 30 centres exactly.
-- **Edges** come from the ink, not the outlines. Rasterise the artwork once,
-  then join a pair of nodes when the run between them is ink the whole way
-  **and** is stroke-thin — empty space either side at its midpoints. That last
-  test is the load-bearing one: without it, any two nodes inside the same blob
-  get joined.
+**It stays triangles, with no fold drawn on purpose.** The simplifier leaves its
+vertices on the folds, and the triangles crowding there are what reads as a
+brain. Two "better" versions were drawn: quads remeshed along the surface lost
+the folds, and a mesh made to follow traced sulci, with the lobe lines heavy,
+read as an anatomy diagram. The owner chose this one: "this is good though.
+dont force to follow brain lobe pattern".
 
-Density comes from subdividing the graph's own **faces** (planar traversal:
-neighbours sorted by angle, always take the next one round, drop the face whose
-signed area is largest). That keeps the silhouette exact and every original
-vertex in place, where scattering points and re-triangulating would drift both.
-Level 0 is the source, 30 nodes / 66 edges; level 2 is 345 / 936.
+**`allCells: true`.** Junction figures thin their cells by drawn area, and the
+brain is landscape, so that rule read it as small and left a third of the cells
+out. All ~110 bio cells sit on it at every size.
 
-**The neuron budget picks the level, and it is smaller than it looks.**
-`NEURON_COUNT` is 150 (70 on mobile) and 45% is ai, so stage 1 has about **82
-bio cells on a desktop and 38 on a phone**. Counting drawn arcs suggests ten
-times that — those are dust and signal trails, not cells. A graph whose
-junctions cannot all be filled is not a sparser graph, it is a broken one: the
-edges meeting an empty node have nothing to join. So `brainGraphData(count)`
-returns the densest level whose node count the budget covers, and level 2 only
-becomes reachable if `NEURON_COUNT` goes past ~350.
+**`BRAIN_FIT_W` binds, not height.** The lane offset alone parks the figure at
+`LANE_FRACTION` from centre, which is not the middle of its half, so
+`getShapePoints` nudges it by `(0.25 - LANE_FRACTION) * W`.
 
-**The budget has to be EXACT, and for a long time it was a coin flip.**
-`createNeuron` used `Math.random() < AI_RATIO` per cell, which is
-Binomial(200, 0.45): a mean of 90 with a standard deviation near 7, so the ai
-half landed anywhere from about 76 to 104 between reloads. The arm's fine level
-is exactly 90 nodes, so **stage 7 fell back to its 29-node coarse level on more
-than half of all loads** — and a coarse level is not a sparser figure, it is a
-different one: the base loses its prism, the links lose their rails, and the
-extra cells string themselves along 39 edges as dots. `init` now deals an exact
-`round(neuronCount * AI_RATIO)` and shuffles, so every level choice in the file
-is deterministic. (The arm has since become a junction figure and no longer sits on
-its budget; the exact split still decides the brain's level.)
+It replaced a flat 97-node graph traced from a stock graphic. Frame times,
+paging through every stage against the old page, two runs each: draw median
+5.1-5.2ms against 5.0 at 1440x900, 3.4-3.7 against 3.3-3.5 on a 390x844 phone,
+page frames 16.7 median on both.
 
-This is the worst class of bug this file can have, because **the same build
-renders correctly on the next reload**. Diagnosing it took dumping the runtime
-`connections` and redrawing them as an SVG against the authored source: 39
-wires where the data has 168. Any "the figure looks wrong sometimes" report
-should start there.
+**Engine notes that outlived the old graph:**
 
-**The figure is mirrored in x.** The source graphic faces left and the figure
-has to face the page's content, which sits on the right. The flip lives in
-`buildBrainGraphShape`'s transform rather than in the coordinates, so the
-extracted data stays faithful to the source; mirroring about the figure's own
-centre leaves `dx`, `dy` and the edge list untouched.
-
-Nodes are laid first and never dropped; whatever is left spreads along the edges
-**by length**, so cells are evenly spaced rather than bunching on the short ones.
-The rounding remainder is carried along the edge list, or the total lands tens of
-cells short of the budget.
-
-**Raising `NEURON_COUNT` does not cost what you would expect.** Measured at
-1440×900, going from 150 to 400 (with `MAX_SIGNALS` 45 → 120):
-
-| stage | 150 | 400 |
-| --- | --- | --- |
-| 0 — drifting | 16.6ms | **21.3ms** (worst 62.5) |
-| 1 — brain graph | 17.2ms | 17.6ms |
-| 3 — network | 16.7ms | 16.8ms |
-| 5 — head | 16.7ms | 17.3ms |
-
-The dense graph is nearly free, because a formation replaces proximity wiring
-with its own fixed edge list. What breaks is the **drifting** stages, where
-wiring is O(n²) over every pair. If stage 1 ever needs level 2, the thing to
-solve is stage 0, not the brain.
-
-**Cells, not dots — and the light theme needed fixing to show them.**
-`FORM_SCALE` shrinks every cell to 0.3 while a figure is held, because the head
-figures smear into a smudge otherwise. The graph is the opposite case: its nodes
-*are* the figure, so at 0.3 it is a drawing of wires with nothing at the
-junctions. `FORM_SCALE_GRAPH` (0.85) is declared by the shape and read off it,
-not switched on the name. Measured at 1440x900, scale against stage-1 frame
-time: 0.45, 0.55, 0.65, 0.75 and 0.85 all sit at 17.1-17.6ms, so the size is
-free here and was chosen on looks.
-
-`tissueBoost` (1.45 on light) used to multiply the **dust alone**. That was
-invisible while the figures were fill and line work, and obvious the moment one
-was made of wires and cells: it now applies to wire and neuron alpha as well,
-both clamped to 0.95. Mean contrast against the page over the figure's half of
-the viewport went **23.3 to 32.5** on light, against 29.3 on dark.
-
-**A held formation is pinned exactly on its targets, which reads as a diagram.**
-`FORM_FLOAT` orbits each cell 5.5px around its target, scaled by `formAmount`
-so it fades in with the figure. It reuses `pulsePhase` at two different
-multiples — already seeded per neuron and already advanced with `dt` — rather
-than adding a field or a second clock. The wires follow the cells, so the whole
-figure breathes.
-
-One trap when measuring any of this: a slow run trips the adaptive degradation
-(`SLOW_FRAME_MS` 28), which sheds halos, trails and bubbles and roughly halves
-the lit pixels. That looked exactly like a down/up formation mismatch
-(15951-16500 down against 7968-8037 up) and was machine contention — every
-stage was slow in that run, including ones that draw no graph. Re-measure
-before believing it.
-
-(Everything from here to "The arm graph" describes the FRONT-VIEW head stage 5
-used to draw. It has been replaced by a face mesh with junctions — see "The face
-mesh (stage 5)" below. The notes stay because `sizeByEdge`, the neurite
-allowance and the wire taper are still in the engine and still documented by
-them; no figure turns them on today.)
-
-**The head graph came from a different kind of source, and needed thinning
-rather than thickening.** `Wireframe-Head.svg` is real line geometry — polygons,
-polylines and lines — so extraction was only welding coincident endpoints: 89
-nodes, 206 edges, one connected component. What it needed was a COARSE level for
-the mobile budget, and the obvious way to make one is wrong. Collapsing the
-shortest edge first is how you thin any mesh, and on a face it destroys the only
-thing that makes it a face: its identity IS its short edges — eye rings,
-nostrils, lips — so those go first and leave a blob with dangling spikes.
-Ranking collapses by a 2D quadric instead (how far does the local line work move
-if these two merge?) is cheap along a straight run and expensive at a corner, so
-flat cranium and cheek panels thin out and features hold. Even then a face needs
-its full 89 nodes; the 34-node level is a head, not a face, and exists only
-because a phone cannot fill more.
-
-**`NEURON_COUNT` is 200 because of that 89.** At 150 a bio stage had ~75 cells,
-which cannot fill the head's junctions. The cost is not where you would guess:
-
-| stage | 150 | 200 | 240 |
-| --- | --- | --- | --- |
-| 0 — drifting | 16.6ms | 16.5ms | 17.6ms, worst 53.4 |
-| 1 — brain graph | 17.2ms | 17.1ms | 17.2ms |
-
-The formations are nearly free at any count, because each supplies its own fixed
-edge list. The binding stage is **0**, the drifting one, where wiring is O(n²)
-over every pair — so 200 is the ceiling and 240 is where it starts to spike.
-`MAX_SIGNALS` moved 45 → 60 with it. The extra budget also lifts the brain from
-its 30-node level to its 97-node one on its own, which is the point of keeping
-the levels rather than one fixed graph.
-
-**Cell size is per figure, and on the head also per node.** The head's median
-edge is 9.2 units against the brain's 16.8, so at the brain's 0.85 the somata
-overlap their own wires and the face turns to mush; the head uses 0.48.
-
-But one number for a whole face cannot work, because it has to satisfy two
-opposite demands at once: the cranium and cheek panels are wide-open triangles
-wanting a cell big enough to register, while the eye rings, nostrils and lips
-are built from edges a third that length, where the same cell covers the very
-feature it describes. 0.48 split the difference and lost both — the silhouette
-read and the face did not.
-
-`GRAPH_FIGURES.sizeByEdge` turns on per-node sizing (`nodeCellScales`): a
-node's cell scales with **the median length of the edges meeting it**, against
-the figure's own median. Nothing moves — the coordinates are untouched — the
-big cells simply end up where there is room for them.
-
-**`GRAPH_CELL_GAMMA` is 1.5, and being above 1 is the point.** The first
-version used 0.75, reasoning that the raw ratio was brutal. It is not: the
-head's raw ratios only span **0.81 to 1.88**, so a gamma under 1 compressed an
-already narrow range and the face stayed a mush. Above 1 it widens. Measured on
-the 89-node level after: cranium and jaw clamp at 1.90, eyes 1.05, nose 0.77,
-mouth 0.73 — against 0.48, an effective radius from 0.35 to 0.91.
-
-**Then the neurites, which is where the density actually lived.** A bio cell is
-a starburst — soma, dendrites, axon — and **72 of the head's 89 nodes fall in
-the eyes, nose and mouth**. Shrinking those cells shortens the spikes but does
-not remove them, and 72 overlapping starbursts is what was left. Below
-`GRAPH_NEURITE_MIN` (0.80) a cell keeps its soma and drops its neurites
-entirely; above `GRAPH_NEURITE_FULL` (1.25) it is a whole cell. Dropping the
-*node* would have been the wrong cut — its edges would join nothing — but the
-node holds its wires with or without dendrites.
-
-**That allowance is gated on `shape.sizeByEdge`, and has to be.** Every other
-figure reports `s = 1`, which lands mid-ramp: ungated, it quietly cut the
-brain's dendrites by 58%. A figure that never asked for per-node sizing must
-not pay for it. Caught by the brain's before/after diff rising above the
-same-build drift — 3.692 against a 3.565 control — and back to 3.605 once
-gated.
-
-**The wires mattered more than the cells, which is not what it looked like.**
-The face was still a tangle after per-node sizing, and a zoom showed why: every
-edge was stroked at one width, so in the feature region the *strokes* merged
-into a solid mass before the somata were even reached. `WIRE_FINE_LEN` (78px)
-and `WIRE_FINE_MIN` (0.4) taper a formation's wire by its own **screen** length
-— short wire, finer stroke. Screen length rather than the authored edge because
-that is what actually overlaps, and it leaves the brain alone for free: its
-median edge lands near 106px on a desktop and never reaches the threshold.
-
-**The taper is on `sizeByEdge` too, and it took the arm to notice.** It was
-written for the head and applied to every formation, which was harmless while
-the brain and the band both sit above the threshold. The arm does not: its
-short edges **are** its joint rings and its claw — the mechanism itself — so
-the taper thinned out exactly the feature that makes it read as articulated.
-Both length-graded features now answer to the same declaration, which is the
-honest one: a figure of unequal edge lengths asks to be graded by them, and
-nothing else should be.
-
-**`sizeByEdge` was not reaching the draw loop at all.** `buildGraphShape`
-returned it and `getShapePoints` dropped it on the way through, so the neurite
-allowance above had been a silent no-op since it was written — the head's fix
-came entirely from per-node cell sizes and the wire taper. It is passed through
-now, which is the first time stage 5 has actually run it.
-
-Verified rather than assumed. Stage 1 before against after measured **3.605**
-mean levels over the mesh half, against **3.565** between two captures of the
-*same* build — the change is inside the drift, so the brain is untouched.
-
-**Frame cost has to be attributed against a stashed baseline, not against the
-numbers written here.** Measured on the same machine with `js/neural-bg.js`
-stashed, stage 1 is 20.6ms and stage 3 20.9ms — the 17.2 and 16.7 recorded
-elsewhere in this file do not reproduce on it at all. Against that real
-baseline: stage 1 20.6 → 20.1, stage 5 16.9 → 16.6, stage 3 20.9 → 22.0, every
-one inside the run-to-run spread of three runs. Reading the difference off the
-older figures instead would have shown a 5ms regression that does not exist —
-`WIRE_FINE_LEN2` (squaring the threshold so long wires skip the square root)
-was written to chase exactly that phantom, and changed nothing measurable. `HEAD_GRAPH_FIT_H` is
-0.78 rather than the 0.9 the deleted drawn figure used: that one was allowed to
-run off the bottom because its rim fade dissolved the neck, and a graph has no
-fade, so a chin at the viewport edge just looks cut off. 0.78 leaves ~75px top
-and bottom at 900.
-
-**Sizing is the one place it fights the layout.** The graph is landscape
-(100 × 77) where the head graph is tall and narrow, so `BRAIN_FIT_W` binds
-where `HEAD_GRAPH_FIT_H` does for the head. Its ceiling is not the viewport but the
-centre line, where the panel's edge sits. The lane offset alone parks the figure
-at `LANE_FRACTION` from centre, which is *not* the middle of the half it has to
-fill, so `getShapePoints` adds `dx = -(0.25 - LANE_FRACTION) * W` to centre it
-there — and that is what lets `BRAIN_FIT_W` reach 0.46 instead of the ~0.40 the
-lane alone would allow. At 1440 the figure is 672 × 554 with about 29px either
-side.
-
-**The SVG is a front view, so there is no profile to extract.** Both stages
-draw the same figure. A real side view needs a side-view wireframe SVG of the
-same kind — depth cannot be recovered from a front projection, and every
-attempt to lay a profile out by hand from the front head's landmarks produced
-something worse than the mesh it was derived from.
+- **The ai/bio split is dealt EXACTLY** (`round(neuronCount * AI_RATIO)`, then
+  shuffled). It was a coin flip per cell, so the count, and with it the level a
+  figure was drawn at, changed between reloads. "The figure looks wrong
+  sometimes" starts there.
+- **`NEURON_COUNT` is capped by stage 0**, the drifting one, where wiring is
+  O(n^2): 200 is fine, 240 spikes. Formations are nearly free at any count,
+  because each brings its own edge list.
+- **`tissueBoost` (1.45 on light)** applies to wires and cells as well as dust,
+  clamped to 0.95, or a figure made of wires is far fainter on light.
+- **`sizeByEdge`, `nodeCellScales` and the `WIRE_FINE_*` taper** are still in the
+  engine and no figure turns them on. They graded cells and wires by edge length
+  for a flat front-view head.
+- **Under reduced motion the shape is assigned at once.** It used to switch only
+  while `formAmount` was easing, and with no ease no figure ever formed: those
+  visitors got empty space beside the copy. An e2e test covers it.
+- **Attribute frame cost against a stashed baseline on the same machine**, never
+  against numbers written here; they do not reproduce between machines.
 
 ### The face mesh (stage 5)
 
@@ -1756,11 +1608,9 @@ the figures go soft again and nobody notices until it is live:
    0.5 for a whole scroll at 4x moved the median 131.9ms → 133.7ms.
 3. **Graph LEVEL selection** — the quiet one, invisible on a desktop.
    `NEURON_COUNT_MOBILE` was 70, which at 45% ai gives ~31 ai and ~38 bio
-   cells, so **every figure fell to its coarse level on every phone**: the
-   brain at 30 nodes instead of 97, the face at 34 instead of 89 (a head, not a
-   face), the arm at its flat 29 instead of 90 (the arm is now a junction
-   figure with one level for every budget). It is 200, which is exactly
-   what the fine levels need — the old arm was 90 nodes and 200 x 0.45 is 90.
+   cells, so **every figure fell to its coarse level on every phone**. It is 200.
+   The brain, the face and the arm are junction figures now, one mesh for every
+   budget, so the count decides how many cells live on them, not how they look.
 
 If frame rate has to be bought again, take it from something that is not these
 four: signal spawn rate, the number bubbles, or the drifting stages' O(n²)
@@ -1804,15 +1654,6 @@ far-end branch, or the glow) and is culled only when that whole reach is off
 the viewport; wires only when both ends are beyond the same edge, padded for
 the bio curve. Verified pixel-identical by rendering the same frozen state
 with and without culling on 390x844 and 1440x900: 0 differing values.
-
-**One thing to know before defending the mobile budget.** Below 900px the split
-layout stacks and the panel goes full width, so on a phone the figure sits
-BEHIND the copy and only a sliver shows at the edge — verified by capture on a
-390x844 device at all four figure stages. The fine levels are being paid for
-and largely hidden there. Measured on that viewport: 27.2ms median unthrottled,
-183ms at 4x CPU. Keeping it is a deliberate choice (the directive is absolute,
-and a phone rotated to landscape does show the figure); reverting
-`NEURON_COUNT_MOBILE` alone would claw that back without touching desktop.
 
 ### Performance: this canvas is PAINT-bound, and almost nothing else is
 
@@ -1991,9 +1832,14 @@ timeout — so it is the FAILURE MODE, not what a typical visitor sees. But the
 structure it exposes is real on any host: every visitor waited on a
 `fonts.googleapis.com` round trip before a single pixel appeared, and that host
 is not always fast for readers in Indonesia, which is most of this audience.
-It is `rel="preload" as="style"` with an `onload` swap and a `<noscript>`
-fallback now; `display=swap` was already set, so the local stack paints first
-and the webfont swaps in without a second reflow.
+
+**The fonts are self-hosted now** (`fonts/`, Inter and JetBrains Mono variable,
+latin subset, 48KB and 40KB, SIL OFL licences beside them): no third-party
+connection at all. `Inter Fallback` in `style.css` is a local font with Inter's
+metrics, so the swap moves nothing (CLS 0.0001). **They are deliberately not
+preloaded**: on slow 4G a preload took bandwidth from the CSS and moved first
+paint from 0.71s to 0.98s. A glyph outside the subset falls back to a system
+font, which is why the card arrows are an SVG mask and not a character.
 
 Three things now load on demand instead of eagerly, all through `LibLoader`:
 
@@ -2007,8 +1853,8 @@ Three things now load on demand instead of eagerly, all through `LibLoader`:
   parsed and initialised before `DOMContentLoaded` on every route. On `/blog`
   at 4x CPU over slow 4G: FCP 884ms / DCL 1213ms with it, **700ms / 813ms**
   without. It is fetched immediately on the landing route (there the mesh IS
-  the page) and after the `load` event everywhere else. `renderLandingPage` is
-  `async` and awaits it before wiring the scroll-to-phase link.
+  the page, preloaded at low priority) and after the `load` event everywhere
+  else. Nothing awaits it; see "The hero is static HTML".
 
 `loadNeuralBG` **resolves rather than rejects on error**: the mesh is
 decoration, and a page that cannot fetch it should still work rather than hang

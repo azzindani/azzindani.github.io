@@ -35,26 +35,14 @@
     <link rel="canonical" href="https://azzindani.github.io/">
     <link rel="alternate" type="application/rss+xml" title="Azzindani — RSS" href="/feed.xml">
     <title>Azzindani</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- Fonts load WITHOUT blocking the first paint.
-         As a plain stylesheet this was render-blocking: every visitor waited on
-         a third-party round trip before a single pixel appeared, and if that
-         host is slow or unreachable they waited for the timeout instead.
-         Measured locally with the request blocked: first contentful paint
-         12,524ms against 64ms with this link removed. That is the failure mode,
-         not the typical case — but it is a white screen owned by someone else's
-         server, on a site whose readers are largely in Indonesia, where this
-         host is not always fast.
-         preload + onload swap flips it to a stylesheet once it arrives; until
-         then the body renders in the local stack --font-sans already falls back
-         to, and display=swap hands over without a second reflow. -->
-    <link rel="preload" as="style"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
-          onload="this.onload=null;this.rel='stylesheet'">
-    <noscript>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
-    </noscript>
+    <!-- Fonts come from this repository (fonts/, declared at the top of
+         css/style.css), not from Google: one connection instead of three, and
+         no third-party host between a reader and the page. Never
+         render-blocking — font-display: swap paints in a fallback cut to
+         Inter's own metrics, so the swap does not move the text.
+         Deliberately NOT preloaded: on slow 4G the 48KB took the stylesheet's
+         bandwidth and first paint went from 0.75s to 0.98s, to save a swap
+         that shifts nothing. -->
     <link rel="stylesheet" href="css/style.css">
     <!-- Apply persisted theme before paint to avoid flash of incorrect theme -->
     <script>
@@ -65,10 +53,24 @@
                     document.documentElement.setAttribute('data-theme', t);
                 }
             } catch (e) { /* no-op */ }
+            // On the landing route the mesh IS the page, so its script starts
+            // downloading now, behind the CSS and the font, rather than when
+            // app.js gets round to asking for it.
+            if (/^(#\/?)?$/.test(location.hash)) {
+                var l = document.createElement('link');
+                l.rel = 'preload'; l.as = 'script'; l.href = 'js/neural-bg.js';
+                l.fetchPriority = 'low';
+                document.head.appendChild(l);
+            }
         })();
     </script>
 </head>
 <body>
+    <!-- Which page this is, known before the first paint: the static hero below
+         belongs to the landing route alone. -->
+    <script>
+        document.body.classList.add(/^(#\/?)?$/.test(location.hash) ? 'on-landing' : 'boot-route');
+    </script>
     <!-- Brand mark, defined once and referenced by the navbar and the footer.
          Same node-and-edge geometry as favicon.svg. -->
     <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -114,7 +116,7 @@
                 <a href="#/docs" class="nav-tab" data-tab="docs">Docs</a>
             </div>
             <div class="nav-search" id="nav-search">
-                <span class="nav-search-icon">&#128269;</span>
+                <span class="nav-search-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
                 <input type="text" id="global-search" placeholder="Search posts..." autocomplete="off">
                 <button class="cmd-key-hint" id="cmd-palette-btn" aria-label="Open command palette (⌘K)" title="Jump to any page (⌘K / Ctrl+K)">
                     <span>⌘K</span>
@@ -144,7 +146,35 @@
     </nav>
 
     <!-- Main App Container -->
-    <main id="app" class="app-container" tabindex="-1"></main>
+    <main id="app" class="app-container" tabindex="-1">
+        <!-- The landing hero is static so it paints with the stylesheet: it
+             used to wait for app.js and then for the 200KB canvas script as
+             well. This is its ONLY copy — js/app.js lifts this section into
+             renderLandingPage (LANDING_HERO) and adds the other eight stages
+             after it. The latest-work titles are filled in from
+             content/posts.json; the slots are here so nothing shifts. -->
+        <div class="landing" id="landing">
+            <section class="lp-stage lp-hero" data-stage="0">
+                <div class="lp-hero-inner">
+                    <p class="lp-eyebrow">Learn · Iterate · Orchestrate</p>
+                    <h1 class="lp-hero-title">Empowering<br><span class="lp-hero-grad">Artificial Intelligence</span></h1>
+                    <p class="lp-hero-sub">Data you trust. Automation at scale. Productivity you can
+                        measure.</p>
+                    <div class="lp-hero-actions">
+                        <a href="#/projects" class="lp-btn lp-btn-primary">View projects</a>
+                        <a href="#/blog" class="lp-btn">Read the blog</a>
+                        <button type="button" class="lp-cue" aria-label="Go to the next section"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+                    </div>
+                </div>
+                <nav class="lp-latest" id="lp-latest" aria-label="Latest work">
+                    <a class="lp-latest-item" data-latest="post"><span class="lp-latest-kind">Latest post</span><span class="lp-latest-title">&nbsp;</span></a>
+                    <a class="lp-latest-item" data-latest="code"><span class="lp-latest-kind">Latest code</span><span class="lp-latest-title">&nbsp;</span></a>
+                    <a class="lp-latest-item" data-latest="dataset"><span class="lp-latest-kind">Latest dataset</span><span class="lp-latest-title">&nbsp;</span></a>
+                    <a class="lp-latest-item" data-latest="model"><span class="lp-latest-kind">Latest model</span><span class="lp-latest-title">&nbsp;</span></a>
+                </nav>
+            </section>
+        </div>
+    </main>
 
     <!-- Footer -->
     <footer class="footer" id="footer">

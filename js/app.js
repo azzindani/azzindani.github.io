@@ -1207,27 +1207,52 @@ function renderBlogPage()     { return renderFeedPage({ kindFilter: 'blog' }); }
 // all four together.
 const LANDING_STAGES = 9;
 
-async function renderLandingPage() {
+// Stage 0 lives in index.html, so it paints with the stylesheet instead of
+// waiting for this file. Lifted here before the router first runs; the element
+// itself is reused on a first visit, and the markup on a return.
+const LANDING_HERO = (document.querySelector('.lp-hero') || {}).outerHTML || '';
+
+// The three beats of stage 2 and the four of stage 6, drawn in the mesh's own
+// language — cells and wires, purple for the bio stage and blue for the ai one.
+// Stage 2 is the SAME connection three times, so what differs is the argument.
+// `.sig` is a signal: one dash travelling its path (pathLength 100), animated in
+// CSS and only while the stage is on screen. Decorative: the words beside each
+// one say the same thing.
+const LANDING_DIAGRAMS = (() => {
+    // x0 is each drawing's own left edge, so it starts where its words do.
+    const svg = (cls, x0, h, body) => `<svg class="lp-dia ${cls}" viewBox="${x0} 0 240 ${h}" aria-hidden="true" focusable="false">${body}</svg>`;
+    const cell = (x, y, r = 6, cls = '') => `<circle class="cell ${cls}" cx="${x}" cy="${y}" r="${r}"/>`;
+    const wire = (d, cls = '') => `<path class="wire ${cls}" d="${d}"/>`;
+    const sig = (d, cls = '') => `<path class="sig ${cls}" pathLength="100" d="${d}"/>`;
+    const link = 'M16 36C80 6 160 66 224 36';
+    const ends = cell(16, 36, 7) + cell(224, 36, 7);
+    const ask = 'M62 48C95 18 145 18 178 48', answer = 'M178 48C145 78 95 78 62 48';
+    const plan = 'M42 48L112 22L196 48';
+    const loop = 'M92 18A30 30 0 1 1 91.9 18';
+    return {
+        repetition: svg('bio', 9, 72, wire(link) + sig(link) + sig(link, 'd1') + sig(link, 'd2') + ends),
+        strength:   svg('bio', 9, 72, wire(link, 'grow') + sig(link) + ends),
+        decay:      svg('bio', 9, 72, wire(link, 'fade') + cell(16, 36, 7) + cell(224, 36, 7, 'fade')),
+        automation: svg('ai', 10, 96, wire('M16 48H224') + sig('M16 48H224') + [16, 85, 155, 224].map(x => cell(x, 48)).join('')),
+        chatbot:    svg('ai', 55, 96, wire(ask) + wire(answer) + sig(ask, 'half') + sig(answer, 'half late') + cell(62, 48, 7) + cell(178, 48, 7)),
+        agent:      svg('ai', 17, 96, '<rect class="bound" x="18" y="4" width="204" height="88" rx="14"/>'
+            + wire('M42 48L112 48L196 48M42 48L112 74L196 48', 'dim') + wire(plan) + sig(plan)
+            + cell(42, 48) + cell(112, 22) + cell(112, 48, 5, 'dim') + cell(112, 74, 5, 'dim') + cell(196, 48, 8, 'goal')),
+        agentic:    svg('ai', 60, 96, wire(loop) + wire('M122 48H206') + sig(loop) + sig('M122 48H206', 'exit')
+            + cell(92, 18) + cell(66, 63) + cell(118, 63) + cell(206, 48, 8, 'goal')),
+    };
+})();
+
+function renderLandingPage() {
     Head.set({ title: '', description: CONFIG.siteDescription });
 
     const app = document.getElementById('app');
-    app.innerHTML = `
-    <div class="landing" id="landing">
-
-        <section class="lp-stage lp-hero" data-stage="0">
-            <div class="lp-hero-inner">
-                <p class="lp-eyebrow reveal">Learn · Iterate · Orchestrate</p>
-                <h1 class="lp-hero-title reveal">Empowering<br><span class="lp-hero-grad">Artificial Intelligence</span></h1>
-                <p class="lp-hero-sub reveal">Data you trust. Automation at scale. Productivity you can
-                    measure.</p>
-                <div class="lp-hero-actions reveal">
-                    <a href="#/projects" class="lp-btn lp-btn-primary">View projects</a>
-                    <a href="#/blog" class="lp-btn">Read the blog</a>
-                </div>
-            </div>
-            <div class="lp-scroll-cue" aria-hidden="true"><span></span></div>
-        </section>
-
+    // The static hero is already on screen on a first visit. Replacing it
+    // would repaint the largest thing on the page for nothing.
+    if (!app.querySelector('#landing .lp-hero')) {
+        app.innerHTML = `<div class="landing" id="landing">${LANDING_HERO}</div>`;
+    }
+    document.getElementById('landing').insertAdjacentHTML('beforeend', `
         <section class="lp-stage lp-split lp-split-right" data-stage="1">
             <div class="lp-panel">
                 <p class="lp-kicker reveal">01 — Anatomy</p>
@@ -1235,18 +1260,18 @@ async function renderLandingPage() {
                 <p class="lp-lead reveal">No part of the brain does everything. Regions divide the work, then
                     cooperate — and systems that hold up are built the same way.</p>
                 <div class="lp-cards">
-                    <a class="lp-card reveal" href="#/category/datasets">
-                        <h3>Memory</h3>
+                    <a class="lp-card reveal" href="#/category/datasets" data-fire="0.5,0.7,0.19,0.14">
+                        <h3>Memory <span class="lp-card-count" data-count="category:datasets"></span></h3>
                         <p>The hippocampus files every fact with its connections.
                             Knowledge that persists.</p>
                     </a>
-                    <a class="lp-card reveal" href="#/category/automation">
-                        <h3>Reflex</h3>
+                    <a class="lp-card reveal" href="#/category/automation" data-fire="0.22,0.82,0.17,0.16">
+                        <h3>Reflex <span class="lp-card-count" data-count="category:automation"></span></h3>
                         <p>The cerebellum runs what has already been practised.
                             Skill that needs no attention.</p>
                     </a>
-                    <a class="lp-card reveal" href="#/category/models">
-                        <h3>Judgment</h3>
+                    <a class="lp-card reveal" href="#/category/models" data-fire="0.84,0.42,0.17,0.3">
+                        <h3>Judgment <span class="lp-card-count" data-count="category:models"></span></h3>
                         <p>The frontal lobe weighs one option against another.
                             Preference that had to be taught.</p>
                     </a>
@@ -1256,10 +1281,14 @@ async function renderLandingPage() {
 
         <section class="lp-stage lp-full" data-stage="2">
             <div class="lp-panel lp-panel-wide">
-                <p class="lp-kicker reveal">02 — Plasticity</p>
-                <h2 class="reveal">Learning is physical</h2>
-                <p class="lp-lead reveal">A connection used often grows stronger; one left alone fades.
-                    Nothing is filed away for later — the practice becomes the structure itself.</p>
+                <header class="lp-head">
+                    <div>
+                        <p class="lp-kicker reveal">02 — Plasticity</p>
+                        <h2 class="reveal">Learning is physical</h2>
+                    </div>
+                    <p class="lp-lead reveal">A connection used often grows stronger; one left alone fades.
+                        Nothing is filed away for later — the practice becomes the structure itself.</p>
+                </header>
                 <!-- No name, no date, no quotation. The aphorism everyone reaches
                      for here ("neurons that fire together wire together") is Carla
                      Shatz's summary, not Hebb's words, and Hebbian learning is not
@@ -1268,14 +1297,17 @@ async function renderLandingPage() {
                      two share a rule. -->
                 <div class="lp-beats">
                     <div class="lp-beat reveal">
+                        ${LANDING_DIAGRAMS.repetition}
                         <span class="lp-beat-term">Repetition</span>
                         <span class="lp-beat-note">what gets done again</span>
                     </div>
                     <div class="lp-beat reveal">
+                        ${LANDING_DIAGRAMS.strength}
                         <span class="lp-beat-term">Strength</span>
                         <span class="lp-beat-note">what the doing leaves behind</span>
                     </div>
                     <div class="lp-beat reveal">
+                        ${LANDING_DIAGRAMS.decay}
                         <span class="lp-beat-term">Decay</span>
                         <span class="lp-beat-note">what is allowed to go</span>
                     </div>
@@ -1289,13 +1321,15 @@ async function renderLandingPage() {
              layers and the left-to-right flow reads end to end. -->
         <section class="lp-stage lp-band" data-stage="3">
             <div class="lp-panel lp-panel-band">
-                <div class="lp-band-copy">
-                    <p class="lp-kicker reveal">03 — Accumulation</p>
-                    <h2 class="reveal">Nothing was ever replaced</h2>
+                <header class="lp-head">
+                    <div>
+                        <p class="lp-kicker reveal">03 — Accumulation</p>
+                        <h2 class="reveal">Nothing was ever replaced</h2>
+                    </div>
                     <p class="lp-lead reveal">Every layer added capacity without retiring the one beneath
                         it. People still type, and spreadsheets still run under the system that was meant
                         to replace them.</p>
-                </div>
+                </header>
                 <!-- The chart carries no numbers on purpose. Any figure here
                      would be invented, and the claim the stage makes is about
                      shape, not size: five bands stacking, none of them ending.
@@ -1306,14 +1340,18 @@ async function renderLandingPage() {
             </div>
         </section>
 
-        <section class="lp-stage lp-full" data-stage="4">
+        <section class="lp-stage lp-full lp-topics" data-stage="4">
             <div class="lp-panel lp-panel-wide">
-                <p class="lp-kicker reveal">04 — Transfer</p>
-                <h2 class="reveal">The domain is the variable</h2>
-                <p class="lp-lead reveal">Every domain keeps part of the last one and rebuilds the rest.
-                    Knowing which is which is the whole skill.</p>
-                <div class="lp-ticker" id="lp-ticker"></div>
+                <header class="lp-head">
+                    <div>
+                        <p class="lp-kicker reveal">04 — Transfer</p>
+                        <h2 class="reveal">The domain is the variable</h2>
+                    </div>
+                    <p class="lp-lead reveal">Every domain keeps part of the last one and rebuilds the rest.
+                        Knowing which is which is the whole skill.</p>
+                </header>
             </div>
+            <div class="lp-ticker" id="lp-ticker"></div>
         </section>
 
         <section class="lp-stage lp-split lp-split-right" data-stage="5">
@@ -1324,13 +1362,13 @@ async function renderLandingPage() {
                     and a question someone asks. Each form drops what another keeps, and an answer that
                     survives all four is the one worth trusting.</p>
                 <div class="lp-cards">
-                    <a class="lp-card reveal" href="#/tag/computer-vision">
-                        <h3>Seeing</h3>
+                    <a class="lp-card reveal" href="#/tag/computer-vision" data-fire="0.72,0.46,0.24,0.1">
+                        <h3>Seeing <span class="lp-card-count" data-count="tag:computer-vision"></span></h3>
                         <p>A scan holds what its text never did — layout, tables, stamps, handwriting.
                             Reading is what comes after.</p>
                     </a>
-                    <a class="lp-card reveal" href="#/tag/legal">
-                        <h3>Reading</h3>
+                    <a class="lp-card reveal" href="#/tag/legal" data-fire="0.8,0.8,0.24,0.12">
+                        <h3>Reading <span class="lp-card-count" data-count="tag:legal"></span></h3>
                         <p>The same page becomes sentences, then relations, then questions.
                             Four forms of one fact.</p>
                     </a>
@@ -1346,28 +1384,36 @@ async function renderLandingPage() {
              people as readily as agents. -->
         <section class="lp-stage lp-full" data-stage="6">
             <div class="lp-panel lp-panel-wide">
-                <p class="lp-kicker reveal">06 — Orchestration</p>
-                <h2 class="reveal">The question is whether the work varies</h2>
-                <p class="lp-lead reveal">A pipeline breaks when its inputs change. That is the trade that
-                    makes it cheap. Orchestration is choosing which of these a task actually needs, and
-                    holding the plan while it runs.</p>
+                <header class="lp-head">
+                    <div>
+                        <p class="lp-kicker reveal">06 — Orchestration</p>
+                        <h2 class="reveal">The question is whether the work varies</h2>
+                    </div>
+                    <p class="lp-lead reveal">A pipeline breaks when its inputs change. That is the trade that
+                        makes it cheap. Orchestration is choosing which of these a task actually needs, and
+                        holding the plan while it runs.</p>
+                </header>
                 <div class="lp-beats lp-beats-4">
                     <div class="lp-beat reveal">
+                        ${LANDING_DIAGRAMS.automation}
                         <span class="lp-beat-term">Automation</span>
                         <span class="lp-beat-note">every step written down in advance. Perfect while the
                             inputs hold, and free to repeat forever.</span>
                     </div>
                     <div class="lp-beat reveal">
+                        ${LANDING_DIAGRAMS.chatbot}
                         <span class="lp-beat-term">Chatbot</span>
                         <span class="lp-beat-note">answers when asked, and only that. No goal, no action,
                             no memory of why.</span>
                     </div>
                     <div class="lp-beat reveal">
+                        ${LANDING_DIAGRAMS.agent}
                         <span class="lp-beat-term">Agent</span>
                         <span class="lp-beat-note">given a goal, it picks the steps inside bounds someone
                             set, and stops when the goal is met.</span>
                     </div>
                     <div class="lp-beat reveal">
+                        ${LANDING_DIAGRAMS.agentic}
                         <span class="lp-beat-term">Agentic</span>
                         <span class="lp-beat-note">plans, runs, checks its own work, and decides when it is
                             done. For the cases nobody wrote a pipeline for.</span>
@@ -1404,8 +1450,8 @@ async function renderLandingPage() {
                          kicker, and the arm. The route holds six actual servers —
                          Math, File System, Web Browser, Office, Data Analyst,
                          Machine Learning — so "the tool that fits it" is literal. -->
-                    <a class="lp-card reveal" href="#/category/mcp">
-                        <h3>Execution</h3>
+                    <a class="lp-card reveal" href="#/category/mcp" data-fire="0.12,0.42,0.18,0.24">
+                        <h3>Execution <span class="lp-card-count" data-count="category:mcp"></span></h3>
                         <p>Work runs in steps, and each step takes the tool that fits it. What
                             one returns is what the next runs on — a chain.</p>
                     </a>
@@ -1416,8 +1462,8 @@ async function renderLandingPage() {
                          an accepted cost, not an oversight. The framings differ: stage
                          5 is one record in several forms, stage 7 is the answer built
                          against the record. -->
-                    <a class="lp-card reveal" href="#/collection/id-legal-rag">
-                        <h3>Retrieval</h3>
+                    <a class="lp-card reveal" href="#/collection/id-legal-rag" data-fire="0.78,0.84,0.3,0.22">
+                        <h3>Retrieval <span class="lp-card-count" data-count="collection:id-legal-rag"></span></h3>
                         <p>The answer is built against the records themselves — the actual page,
                             the actual row, the actual number.</p>
                     </a>
@@ -1427,9 +1473,12 @@ async function renderLandingPage() {
 
         <section class="lp-stage lp-full" data-stage="8">
             <div class="lp-panel lp-panel-wide">
-                <p class="lp-kicker reveal">08 — Contribution</p>
-                <h2 class="reveal">The work belongs to whoever runs it</h2>
-                <!-- The close submits the page to stage 7's own standard: every
+                <header class="lp-head">
+                    <div>
+                        <p class="lp-kicker reveal">08 — Contribution</p>
+                        <h2 class="reveal">The work belongs to whoever runs it</h2>
+                    </div>
+                    <!-- The close submits the page to stage 7's own standard: every
                      claim above this is a claim until the work behind it can be
                      run by someone else. Publishing is what makes the argument
                      checkable rather than told, which is why the last stage is
@@ -1437,10 +1486,14 @@ async function renderLandingPage() {
                      The stat row below says WHAT was given away; the lead names
                      the same three things in words, so the row does not repeat
                      it — it answers "how much". -->
-                <p class="lp-lead reveal">The datasets, the models and the pipelines are public and
-                    free to take. Anyone can clone it today, without asking and without
-                    paying.</p>
-                <div class="lp-stats" id="lp-stats"></div>
+                    <p class="lp-lead reveal">The datasets, the models and the pipelines are public and
+                        free to take. Anyone can clone it today, without asking and without
+                        paying.</p>
+                </header>
+                <div class="lp-stats" id="lp-stats">
+                    ${['Datasets', 'Models', 'Code'].map(l => `<span class="lp-stat reveal">
+                        <span class="lp-stat-value">—</span><span class="lp-stat-label">${l}</span></span>`).join('')}
+                </div>
                 <div class="lp-cta reveal">
                     <!-- Blog rather than docs: the docs are two pages about how
                          this site works, which is of interest to nobody the
@@ -1450,9 +1503,7 @@ async function renderLandingPage() {
                     <a href="#/blog" class="lp-btn">Read the blog</a>
                 </div>
             </div>
-        </section>
-
-    </div>`;
+        </section>`);
 
     // The background wash is landing-only, so it rides the route the same way
     // .has-toc does — added here, removed by Cleanup on the way out.
@@ -1464,20 +1515,87 @@ async function renderLandingPage() {
     // body text is noise, but an animated canvas behind body text is noise
     // that costs a frame budget. Measured on /blog at 4x CPU it was the
     // difference between a 36.1ms and a 22.8ms median.
-    // The mesh may still be in flight on a first visit; the rest of the page
-    // is already interactive by here, and the canvas fades in behind it.
-    await LibLoader.loadNeuralBG();
-    if (window.NeuralBG && window.NeuralBG.setActive) {
-        window.NeuralBG.setActive(true);
-        Cleanup.add(() => window.NeuralBG.setActive(false));
-    }
+    //
+    // Nothing here waits for it. This used to `await` the script before wiring
+    // up a single section, and every section starts at opacity 0 — so on slow
+    // 4G the headline was invisible until 200KB of canvas code had arrived.
+    let gone = false;
+    LibLoader.loadNeuralBG().then(bg => {
+        if (gone || !bg || !bg.setActive) return;
+        bg.setActive(true);
+        syncPhase();
+    });
+    Cleanup.add(() => {
+        gone = true;
+        if (window.NeuralBG && window.NeuralBG.setActive) window.NeuralBG.setActive(false);
+    });
 
-    renderLandingStats();
+    const posts = ContentService.getPosts();
+    renderLandingLatest(posts);
+    renderLandingCounts(posts);
     renderLandingChart();
     renderLandingEras();
     renderLandingTicker();
     setupLandingSections(app);
-    return setupLandingScroll();
+    const syncPhase = setupLandingScroll();
+    setupLandingPointer();
+
+    // The live counts are two other hosts and the last thing on the page, so
+    // they wait until the page has loaded and gone quiet.
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+    const count = () => idle(() => { if (!gone) renderLandingStats(posts); }, { timeout: 2000 });
+    if (document.readyState === 'complete') count();
+    else window.addEventListener('load', count, { once: true });
+}
+
+// The hero's bottom row: the newest post, code, dataset and model, so the first
+// screen shows work rather than only describing it. One of each kind rather
+// than the four newest, which are usually four parts of one series.
+function renderLandingLatest(postsPromise) {
+    postsPromise.then(posts => {
+        const host = document.getElementById('lp-latest');
+        if (!host) return;                                   // route changed
+        const repos = posts.filter(p => p.type === 'repo' && p.repo);
+        host.querySelectorAll('[data-latest]').forEach(el => {
+            const kind = el.dataset.latest;
+            const p = kind === 'post'
+                ? posts.find(q => q.type !== 'doc' && postKind(q) === 'blog')
+                : repos.find(q => artifactKind(q) === kind);
+            if (!p) { el.remove(); return; }
+            el.href = postHref(p);
+            el.querySelector('.lp-latest-title').textContent = p.title;
+        });
+        host.classList.add('ready');
+    });
+}
+
+// How much is behind each card, counted the way the route it links to counts.
+function renderLandingCounts(postsPromise) {
+    postsPromise.then(posts => {
+        document.querySelectorAll('.lp-card-count').forEach(el => {
+            const [by, key] = el.dataset.count.split(':');
+            const n = posts.filter(p => by === 'tag' ? (p.tags || []).includes(key) : p[by] === key).length;
+            if (n) el.textContent = `${n} ${n === 1 ? 'entry' : 'entries'}`;
+        });
+    });
+}
+
+const postHref = (p) => `#/${p.type === 'pdf' ? 'pdf' : 'post'}/${p.slug}`;
+
+// The mesh answers the pointer: the cell nearest it fires down its own wires.
+// Throttled by time and distance — it is a message to the worker, not a frame
+// of work here — and mouse only, since a touch is already a scroll.
+function setupLandingPointer() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let at = 0, px = 0, py = 0;
+    const onMove = (e) => {
+        if (e.pointerType !== 'mouse' || e.timeStamp - at < 110) return;
+        if (Math.abs(e.clientX - px) + Math.abs(e.clientY - py) < 24) return;
+        at = e.timeStamp; px = e.clientX; py = e.clientY;
+        if (window.NeuralBG && window.NeuralBG.poke) window.NeuralBG.poke(px, py);
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    Cleanup.add(() => window.removeEventListener('pointermove', onMove));
 }
 
 // Stage 8 — what was given away, counted LIVE from the two profiles the cells
@@ -1549,7 +1667,7 @@ async function fetchArtifactCounts() {
     return counts;
 }
 
-function renderLandingStats() {
+function renderLandingStats(postsPromise) {
     const host = document.getElementById('lp-stats');
     if (!host) return;
     const cell = (label, value, href) =>
@@ -1560,9 +1678,7 @@ function renderLandingStats() {
         cell('Datasets', d, ARTIFACT_LINKS.dataset) +
         cell('Models', m, ARTIFACT_LINKS.model) +
         cell('Code', c, ARTIFACT_LINKS.code);
-    host.innerHTML = row('—', '—', '—');
-
-    const manifest = ContentService.getPosts().then(posts => {
+    const manifest = postsPromise.then(posts => {
         const repos = posts.filter(p => p.type === 'repo' && p.repo);
         const n = (kind) => repos.filter(p => artifactKind(p) === kind).length;
         return { dataset: n('dataset'), model: n('model'), code: n('code') };
@@ -1633,8 +1749,7 @@ function renderLandingChart() {
             const below = i === 0 ? 0 : cols[k][i - 1];
             d += `L${px(k).toFixed(1)} ${py(below).toFixed(1)}`;
         }
-        return `<path class="lp-band-area" d="${d}Z" style="--band-i:${i};
-                    opacity:${(0.26 + i * 0.17).toFixed(2)}"></path>`;
+        return `<path class="lp-band-area" d="${d}Z" style="--band-i:${i}"></path>`;
     }).join('');
 
     host.innerHTML =
@@ -1654,8 +1769,10 @@ function renderLandingChart() {
 function renderLandingEras() {
     const host = document.getElementById('lp-eras');
     if (!host) return;
-    host.innerHTML = LANDING_ERAS.map(e =>
-        `<div class="lp-era reveal">
+    // One era per layer of the network above, left to right, so each names its
+    // own column of it (data-fire, see setupLandingScroll).
+    host.innerHTML = LANDING_ERAS.map((e, i) =>
+        `<div class="lp-era reveal" style="--band-i:${i}" data-fire="${i / 4},0.5,0.06,0.8">
             <span class="lp-era-term">${Utils.escapeHtml(e.term)}</span>
             <span class="lp-era-note">${Utils.escapeHtml(e.note)}</span>
          </div>`).join('');
@@ -1665,6 +1782,21 @@ function renderLandingEras() {
 // directions; the track is duplicated so the wrap point is invisible, and the
 // duplicate is hidden from assistive tech so topics aren't announced twice.
 // Motion is pure CSS (no rAF) so it never competes with the canvas.
+const LANDING_TOPICS = [
+    ['Indonesian regulations', 'id-regulation-pdf', true],
+    ['Supreme Court decisions', 'id-supreme-court-parquet'],
+    ['US federal code', 'us-regulation-ecfr-20260101'],
+    ['Legal question banks', 'id-legal-bench'],
+    ['Financial statements', 'financial-statement-scraping'],
+    ['Broker transactions', 'broker-transaction-automation'],
+    ['Chest X-rays', 'covid-19-detection'],
+    ['Lung imaging', 'lung-abnormalities-detection'],
+    ['Facial identity', 'facial-recognition-large'],
+    ['Invoices', 'invoices-data'],
+    ['Chemical reactions', 'open-reaction-data'],
+    ['Office documents', 'mcp-microsoft-office'],
+];
+
 function renderLandingTicker() {
     const host = document.getElementById('lp-ticker');
     if (!host) return;
@@ -1677,20 +1809,17 @@ function renderLandingTicker() {
     // so add to it when the work reaches a domain that isn't here. Every entry
     // must trace to a real post — this is evidence for the claim above it, and
     // a subject nothing was ever built for would be a lie in the shop window.
-    const topics = [
-        'Indonesian regulations', 'Supreme Court decisions', 'US federal code',
-        'Legal question banks', 'Financial statements', 'Broker transactions',
-        'Chest X-rays', 'Lung imaging', 'Facial identity',
-        'Invoices', 'Chemical reactions', 'Office documents',
-    ];
-    const chip = (t) => `<span class="lp-chip">${Utils.escapeHtml(t)}</span>`;
+    // Each one links to the work it names, which is what makes it evidence. A
+    // slug that leaves the manifest fails the e2e test.
+    const topic = ([text, slug, pdf], clone) =>
+        `<a class="lp-topic" href="#/${pdf ? 'pdf' : 'post'}/${slug}"${clone ? ' tabindex="-1"' : ''}>${Utils.escapeHtml(text)}</a>`;
+    const group = (items, clone) =>
+        `<div class="lp-ticker-group"${clone ? ' aria-hidden="true"' : ''}>${items.map(t => topic(t, clone)).join('')}</div>`;
     const row = (items, dir) => `
         <div class="lp-ticker-row lp-ticker-${dir}">
-            <div class="lp-ticker-track">
-                <div class="lp-ticker-group">${items.map(chip).join('')}</div>
-                <div class="lp-ticker-group" aria-hidden="true">${items.map(chip).join('')}</div>
-            </div>
+            <div class="lp-ticker-track">${group(items)}${group(items, true)}</div>
         </div>`;
+    const topics = LANDING_TOPICS;
     const half = Math.ceil(topics.length / 2);
     host.innerHTML = row(topics.slice(0, half), 'ltr') + row(topics.slice(half), 'rtl');
 }
@@ -1698,10 +1827,15 @@ function renderLandingTicker() {
 // Staggered entrance for anything marked .reveal.
 function setupLandingSections(app) {
     const targets = app.querySelectorAll('.reveal');
-    targets.forEach((el, i) => el.style.setProperty('--reveal-i', i % 6));
+    // Counted within each stage. Counted down the page, a stage's heading could
+    // be sixth in line and arrive a third of a second after the stage did.
+    const stages = app.querySelectorAll('.lp-stage');
+    stages.forEach(st => st.querySelectorAll('.reveal')
+        .forEach((el, i) => el.style.setProperty('--reveal-i', Math.min(i, 6))));
 
     if (!('IntersectionObserver' in window)) {
         targets.forEach(el => el.classList.add('in-view'));
+        stages.forEach(el => el.classList.add('is-live'));
         return;
     }
     const io = new IntersectionObserver((entries) => {
@@ -1711,10 +1845,16 @@ function setupLandingSections(app) {
                 io.unobserve(e.target);
             }
         });
-    }, { rootMargin: '0px 0px -12% 0px', threshold: 0.15 });
+    }, { rootMargin: '0px 0px -3% 0px', threshold: 0.15 });
 
     targets.forEach(el => io.observe(el));
-    Cleanup.add(() => io.disconnect());
+    // Stage 2, 4 and 6 move on their own, and a CSS animation keeps running
+    // with nobody looking at it. They play only while their stage is on screen.
+    const live = new IntersectionObserver((entries) => {
+        entries.forEach(e => e.target.classList.toggle('is-live', e.isIntersecting));
+    });
+    stages.forEach(el => live.observe(el));
+    Cleanup.add(() => { io.disconnect(); live.disconnect(); });
 }
 
 // Maps scroll position onto the background's phase timeline. One passive
@@ -1722,9 +1862,13 @@ function setupLandingSections(app) {
 // we never write layout-triggering styles here.
 function setupLandingScroll() {
     const stages = Array.from(document.querySelectorAll('.lp-stage'));
-    const bg = window.NeuralBG;
-    if (!stages.length || !bg || typeof bg.setPhase !== 'function') return;
+    // Looked up per call: the mesh may still be downloading, and the page must
+    // scroll, page and mark its rail without it. Returns a function that hands
+    // the mesh the current phase once it does arrive.
+    const setPhase = (p) => { if (window.NeuralBG) window.NeuralBG.setPhase(p); };
+    if (!stages.length) return () => {};
 
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let bounds = [];
     const measure = () => {
         const top = window.scrollY || window.pageYOffset;
@@ -1774,12 +1918,49 @@ function setupLandingScroll() {
         if (railAt >= 0) marks[railAt].removeAttribute('aria-current');
         marks[i].setAttribute('aria-current', 'step');
         railAt = i;
+        introduce(i);
     };
-    rail.addEventListener('click', (e) => {
-        const btn = e.target.closest('.lp-rail-mark');
-        if (!btn) return;
+    // ── The copy points at the figure ──
+    // Anything with data-fire names part of the figure beside it ("u,v,ru,rv",
+    // an ellipse in fractions of the figure's box): the hippocampus card, the
+    // gripper card, an era and its layer. Pointing at one, or tabbing to it,
+    // makes those cells fire. When a stage comes to rest each of its parts
+    // fires once in turn, which is how a reader finds out — and how a phone,
+    // with nothing to hover, gets it at all.
+    let fireTimer = 0, firing = null;
+    const fire = (el) => {
+        if (firing) firing.classList.remove('is-firing');
+        firing = el;
+        if (el) el.classList.add('is-firing');
+        if (!window.NeuralBG || !window.NeuralBG.focus) return;
+        if (!el) { window.NeuralBG.focus(null); return; }
+        const [u, v, ru, rv] = el.dataset.fire.split(',').map(Number);
+        window.NeuralBG.focus({ u, v, ru, rv });
+    };
+    const clearFire = () => { clearTimeout(fireTimer); fire(null); };
+    const introduce = (i) => {
+        clearFire();
+        const parts = Array.from(stages[i].querySelectorAll('[data-fire]'));
+        if (!parts.length || reduceMotion.matches) return;
+        let k = 0;
+        const next = () => {
+            fire(parts[k] || null);
+            if (k++ < parts.length) fireTimer = setTimeout(next, 1300);
+        };
+        fireTimer = setTimeout(next, 1500);       // the figure takes this long to gather
+    };
+    stages.forEach(st => st.querySelectorAll('[data-fire]').forEach(el => {
+        const on = () => { clearTimeout(fireTimer); fire(el); };
+        const off = () => { if (firing === el) clearFire(); };
+        el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') on(); });
+        el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') off(); });
+        el.addEventListener('focus', on);
+        el.addEventListener('blur', off);
+    }));
+
+    const jumpTo = (i) => {
         const stops = stopPositions();
-        const target = stops[+btn.dataset.i];
+        const target = stops[i];
         if (target === undefined) return;
         cancelSettle();
         const y = window.scrollY || window.pageYOffset;
@@ -1788,7 +1969,13 @@ function setupLandingScroll() {
         if (reduceMotion.matches) window.scrollTo({ top: target, behavior: 'instant' });
         else if (nativeSnap) window.scrollTo({ top: target, behavior: 'smooth' });
         else glideTo(y, target, 1100);
+    };
+    rail.addEventListener('click', (e) => {
+        const btn = e.target.closest('.lp-rail-mark');
+        if (btn) jumpTo(+btn.dataset.i);
     });
+    const cue = stages[0].querySelector('.lp-cue');
+    if (cue) cue.addEventListener('click', () => jumpTo(1));
 
     let ticking = false;
     const onScroll = () => {
@@ -1797,7 +1984,7 @@ function setupLandingScroll() {
         requestAnimationFrame(() => {
             ticking = false;
             const p = phaseFromScroll();
-            bg.setPhase(p);
+            setPhase(p);
             markRail(p);
         });
     };
@@ -1819,7 +2006,6 @@ function setupLandingScroll() {
     // Centre, not top: phaseFromScroll reads the stage under the mid-viewport
     // line, so a centred stage rests at phase i + 0.5 — inside PHASE_HOLD,
     // where the formation is fully held rather than half-morphed.
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     // ── Touch screens snap natively ──
     // Everything below (the settle glide) is for wheels and trackpads. On a
     // touch screen it was the source of the stutter: a swipe's momentum ran
@@ -1929,7 +2115,7 @@ function setupLandingScroll() {
             // costs a frame to schedule and another for the canvas to draw it,
             // so through the whole glide the mesh trails the page it belongs to.
             const p = phaseFromScroll();
-            bg.setPhase(p);
+            setPhase(p);
             markRail(p);
             if (s < 1) settleRaf = requestAnimationFrame(step);
             else { settleRaf = 0; settling = false; glide = null; lastY = target; }
@@ -2231,8 +2417,11 @@ function setupLandingScroll() {
         window.removeEventListener('touchstart', cancelSettle);
         window.removeEventListener('keydown', onKey);
         cancelSettle();
-        bg.reset();
+        clearFire();
+        if (window.NeuralBG) window.NeuralBG.reset();
     });
+
+    return () => setPhase(phaseFromScroll());
 }
 
 // ── Sidebar ──

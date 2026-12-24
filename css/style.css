@@ -1,4 +1,33 @@
 /* ============================================
+   Fonts — self-hosted, variable, Latin subset (fonts/, SIL OFL)
+   ============================================ */
+@font-face {
+    font-family: 'Inter';
+    font-weight: 100 900;
+    font-display: swap;
+    src: url(../fonts/inter-latin.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'JetBrains Mono';
+    font-weight: 100 800;
+    font-display: swap;
+    src: url(../fonts/jetbrains-mono-latin.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* Arial stretched to Inter's metrics: what is on screen until Inter arrives, so
+   the swap changes the letterforms and not the line breaks. */
+@font-face {
+    font-family: 'Inter Fallback';
+    src: local('Arial'), local('Liberation Sans');
+    ascent-override: 90.44%;
+    descent-override: 22.52%;
+    line-gap-override: 0%;
+    size-adjust: 107.12%;
+    unicode-range: U+0000-024F, U+2000-206F;
+}
+
+/* ============================================
    Skip link (accessibility)
    ============================================ */
 /* Inline SVG icons used in buttons / links — keep them aligned with the text
@@ -55,10 +84,15 @@ a .icon, button .icon { stroke-width: 2.2; }
        --color-bg-tertiary instead only spanned 1.1% and did nothing. */
     --wash-core: #fdfeff;
     --wash-rim: #e2e8f1;
+    --wash-line: #cbd4e1;        /* hairlines, which the wash swallows at #e1e4e8 */
     /* The landing copy sits on the page, not in a box (see .lp-panel), with a
        soft glow of this colour behind it so the drifting mesh never crosses a
        letter at full strength. Close to --wash-core, so the glow has no edge. */
     --scrim-rgb: 250, 251, 254;
+    /* The mesh's two kinds, as the page draws them: bio purple, ai blue. */
+    --bio: #9333ea;
+    --ai: #2563eb;
+    --on-primary: #ffffff;
     --color-surface: #ffffff;
     --color-surface-rgb: 255, 255, 255;
     --color-border: #e1e4e8;
@@ -85,7 +119,11 @@ a .icon, button .icon { stroke-width: 2.2; }
     --color-bg-tertiary: #1e293b;
     --wash-core: #1b2740;
     --wash-rim: #080c18;
+    --wash-line: #2f3b5c;
     --scrim-rgb: 23, 33, 56;
+    --bio: #b975ff;
+    --ai: #6691ff;
+    --on-primary: #0b1020;
     --color-surface: #131a30;
     --color-surface-rgb: 19, 26, 48;
     --color-border: #2a3552;
@@ -113,7 +151,11 @@ a .icon, button .icon { stroke-width: 2.2; }
         --color-bg-tertiary: #1e293b;
         --wash-core: #1b2740;
         --wash-rim: #080c18;
+    --wash-line: #2f3b5c;
         --scrim-rgb: 23, 33, 56;
+    --bio: #b975ff;
+    --ai: #6691ff;
+    --on-primary: #0b1020;
         --color-surface: #131a30;
         --color-surface-rgb: 19, 26, 48;
         --color-border: #2a3552;
@@ -134,7 +176,7 @@ a .icon, button .icon { stroke-width: 2.2; }
 }
 /* Theme-independent layout & typography variables */
 :root {
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-sans: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
     --radius-sm: 6px;
     --radius-md: 10px;
@@ -151,6 +193,15 @@ a .icon, button .icon { stroke-width: 2.2; }
     --docs-nav-width: 240px;
     --gutter: 24px;
     --nav-height: 56px;
+}
+
+:root {
+    /* One definition, two users: #bg-wash paints it on the viewport and every
+       text scrim paints the same ramp, lined up with it (see .lp-panel::before),
+       which is what makes a scrim invisible. */
+    --wash: radial-gradient(78% 68% at 50% 38%,
+        var(--wash-core) 0%, var(--wash-core) 28%, var(--wash-rim) 100%);
+    --icon-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12h16M14 6l6 6-6 6'/%3E%3C/svg%3E");
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -207,13 +258,19 @@ input, textarea, select { font-family: inherit; font-size: inherit; }
        horizontal radius was 1800px against the 720px to the edge, so the
        viewport only ever saw the first 40% of the ramp and the whole thing
        measured 1.1%. */
-    background: radial-gradient(78% 68% at 50% 38%,
-        var(--wash-core) 0%, var(--wash-core) 28%, var(--wash-rim) 100%);
+    background: var(--wash);
     /* Only the landing page. The feed, post and docs routes are reading
        surfaces, and a gradient behind body text is noise. */
     display: none;
 }
 body.on-landing #bg-wash { display: block; }
+/* A backdrop blur over a canvas that repaints every frame is recomputed every
+   frame. The bar is nearly opaque anyway. */
+body.on-landing .navbar {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(var(--color-surface-rgb), 0.985);
+}
 
 #neural-bg {
     position: fixed;
@@ -222,10 +279,25 @@ body.on-landing #bg-wash { display: block; }
     z-index: 0;
     pointer-events: none;
     opacity: var(--neural-opacity, 0.7);
+    transition: opacity 0.9s ease;
+}
+/* On the landing page the mesh is the subject, not a texture behind an article,
+   so it is drawn stronger there. Opacity is free: the same pixels, composited. */
+body.on-landing { --neural-opacity: 0.72; --color-border: var(--wash-line); }
+[data-theme="dark"] body.on-landing { --neural-opacity: 0.8; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) body.on-landing { --neural-opacity: 0.8; }
 }
 @media (prefers-reduced-motion: reduce) {
     #neural-bg { opacity: 0.25; }
+    body.on-landing #neural-bg { opacity: 0.5; }
 }
+/* Faded in when its first frame exists (js/neural-bg.js sets the class). The
+   copy no longer waits for it, so it would otherwise pop in beside the text. */
+html:not(.mesh-ready) #neural-bg { opacity: 0; }
+
+/* The static landing hero in index.html, on any other route. */
+body.boot-route #landing { display: none; }
 
 /* ============================================
    Navigation (minimal top bar)
@@ -267,7 +339,7 @@ body.on-landing #bg-wash { display: block; }
 }
 .nav-search-icon {
     position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
-    font-size: 0.85rem; color: var(--color-text-muted); pointer-events: none;
+    display: flex; color: var(--color-text-muted); pointer-events: none;
 }
 .nav-search input {
     width: 100%; padding: 7px 56px 7px 36px;
@@ -312,10 +384,12 @@ body.on-landing #bg-wash { display: block; }
     color: var(--color-primary);
 }
 
-/* Mobile-only hamburger menu (desktop hides it) */
-.nav-mobile-menu { display: none; }
+/* Mobile-only hamburger menu (desktop hides it). Two classes, because
+   .nav-action-btn sets display further down and won: the button showed on
+   desktop, where the drawer it opens is display: none. */
+.nav-action-btn.nav-mobile-menu { display: none; }
 @media (max-width: 900px) {
-    .nav-mobile-menu { display: inline-flex; }
+    .nav-action-btn.nav-mobile-menu { display: inline-flex; }
 }
 
 /* Mobile slide-down drawer — hidden by default, [hidden] attribute respected */
@@ -3056,28 +3130,42 @@ body.cmd-open { overflow: hidden; }
 .lp-split-left { justify-content: flex-start; }   /* content left, mesh right */
 .lp-full { justify-content: center; }
 
+/* ── The wide stages' header ──
+   Heading on the left, lead on the right, everything under them the full
+   measure. These stages were one centred column each — four in a row, all the
+   same shape, with left-aligned columns hanging under centred text. The two
+   columns also buy height, which stage 3 needs: stacked, its panel stood on the
+   lower half of the network it describes. */
+.lp-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    column-gap: 56px;
+    align-items: end;
+    margin-bottom: 44px;
+}
+.lp-head h2, .lp-head .lp-lead { margin-bottom: 0; }
+
 /* ── Stage 3: the network band ──
    The only stage that is not a split. The network spans the full viewport
    width and the copy sits under it, so the panel never covers the input
    layers and the left-to-right flow reads end to end. The panel is anchored
    to the bottom and NET_CENTER_Y (js/neural-bg.js) is set to centre the band
    in what is left above it. */
-.lp-band { justify-content: center; align-items: flex-end; }
+.lp-band { --band-pad: 44px; justify-content: center; align-items: flex-end; padding-bottom: var(--band-pad); }
 /* Copy, then chart, then the era labels — one column, not two. The labels are
    the chart's axis and there are five of them, so they need the panel's whole
    width: in the old copy | chart split they had ~500px to share, which is
    100px each and three words per line. */
 .lp-panel-band {
-    width: min(96%, 1040px);
     display: grid;
     grid-template-columns: 1fr;
     gap: 18px;
     align-items: start;
 }
-/* The copy is its own query container: sizing off the panel would put a 42px
-   heading over a measure that is capped far shorter. */
-.lp-band-copy { container-type: inline-size; }
-.lp-panel-band .lp-lead { margin-bottom: 0; }
+.lp-panel-band .lp-head { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); margin-bottom: 10px; }
+/* One line, where the others may take two: every line here comes off the
+   network standing above the panel. */
+.lp-panel-band .lp-head h2 { font-size: clamp(2rem, 0.6rem + 3cqi, 3.1rem); }
 .lp-panel-band .lp-chart { min-width: 0; }
 
 .lp-panel {
@@ -3111,26 +3199,32 @@ body.cmd-open { overflow: hidden; }
        down to 18 cpl. cqi tracks the column the type actually lives in. */
     container-type: inline-size;
 }
-.lp-panel-wide { width: min(92%, 960px); text-align: center; }
+.lp-panel-wide { width: 100%; }
 
 /* The scrim: a soft field of page colour behind the copy, so a wire crossing a
-   letter is muted to a tenth rather than drawn through it. A soft-edged
-   RECTANGLE, not a radial gradient — a gradient fits an ellipse, and the
-   corners of a block of text (the kicker, the last card) fall outside any
-   ellipse that fits its sides.
+   letter is muted rather than drawn through it.
+
+   It is painted with the WASH ITSELF, not a colour close to it. One flat colour
+   can match a gradient at one point only, and everywhere else the scrim was a
+   visible rectangle — plain to see on dark, where the wash spans 26/255. The
+   background is a viewport-sized copy of --wash, positioned so that once its
+   stage has settled it lies exactly on the real one: --scrim-x / --scrim-y are
+   the distance from this box to the viewport's edge, which each layout knows.
+   Behind the copy there is then nothing to see but the page.
 
    The soft edge is two linear masks intersected, not a filter: blur(32px) at a
    phone's dpr 3 is a 96-device-pixel kernel rasterised over every tile a stage
    brings on screen, which is exactly the moment a phone is busiest. A gradient
    mask costs nothing to raster. --scrim-feather is how far in the fade runs. */
 .lp-panel::before {
-    --scrim-feather: 56px;
+    --scrim-feather: 72px;
     content: '';
     position: absolute;
     inset: -24px -32px;
     z-index: -1;
     pointer-events: none;
-    background: rgba(var(--scrim-rgb), 0.9);
+    opacity: 0.93;
+    background: var(--wash-rim) var(--wash) no-repeat var(--scrim-x, center) var(--scrim-y, center) / 100vw 100vh;
     -webkit-mask-image:
         linear-gradient(90deg, transparent, #000 var(--scrim-feather), #000 calc(100% - var(--scrim-feather)), transparent),
         linear-gradient(180deg, transparent, #000 var(--scrim-feather), #000 calc(100% - var(--scrim-feather)), transparent);
@@ -3140,6 +3234,12 @@ body.cmd-open { overflow: hidden; }
         linear-gradient(180deg, transparent, #000 var(--scrim-feather), #000 calc(100% - var(--scrim-feather)), transparent);
     mask-composite: intersect;
 }
+/* A split panel's inner edge is on the viewport's centre line, and the scrim
+   reaches 32px past it. */
+.lp-split .lp-panel { --scrim-x: calc(32px - 50vw); }
+.lp-split-left .lp-panel { --scrim-x: right calc(32px - 50vw); }
+/* The band's panel stands on the stage's bottom padding, less the 24px reach. */
+.lp-band .lp-panel { --scrim-y: bottom calc(24px - var(--band-pad)); }
 
 /* A floor, not a height. Panel fill ran from 76% of the viewport on stage 1 to
    28% on stage 6, so the page lurched between crowded and empty; the boxes
@@ -3150,7 +3250,7 @@ body.cmd-open { overflow: hidden; }
 .lp-panel { display: flex; flex-direction: column; justify-content: center; }
 /* Two classes deep on purpose: .lp-panel's own `width: 50%` and `display`
    are declared after the band block and would otherwise win on source order. */
-.lp-band .lp-panel-band { display: grid; width: min(96%, 1040px); }
+.lp-band .lp-panel-band { display: grid; width: 100%; padding-top: 24px; padding-bottom: 24px; }
 
 /* Every size below is clamp(rem, cqi, rem): rem at both ends so a reader's
    browser font-size setting still scales the page, cqi in between so the type
@@ -3193,7 +3293,6 @@ body.cmd-open { overflow: hidden; }
     background: currentColor;
     opacity: 0.7;
 }
-.lp-panel-wide .lp-kicker { justify-content: center; }
 .lp-lead {
     color: var(--color-text-secondary);
     font-size: clamp(1.02rem, 0.96rem + 0.42cqi, 1.2rem);
@@ -3209,61 +3308,78 @@ body.cmd-open { overflow: hidden; }
     max-width: 50ch;
     text-wrap: pretty;
 }
-.lp-panel-wide .lp-lead { margin-left: auto; margin-right: auto; }
+/* The wide stages have a whole screen's width for one line of heading. */
+.lp-head h2 { font-size: clamp(2rem, 0.6rem + 3.9cqi, 3.5rem); }
 
-/* ── Hero ── */
-.lp-hero { min-height: 100vh; justify-content: center; text-align: center; position: relative; }
-.lp-hero-inner { max-width: 880px; position: relative; isolation: isolate; }
-/* The hero sits on the busiest state the mesh has — the whole thing, drifting
-   — so it gets the same scrim as the panels, wider and fainter. */
-.lp-hero-inner::before {
+/* ── Hero ──
+   Set to the left of the same measure every stage uses, with the newest work
+   along the bottom edge. One screen including the navbar's height above it, so
+   that row is on the first screen and not under it. */
+.lp-hero {
+    min-height: calc(100vh - var(--nav-height));
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 32px;
+    padding: 24px max(3.2vw, calc((100% - 1440px) / 2)) 32px;
+}
+.lp-hero-inner { margin: auto 0; padding: 0 56px; }
+.lp-latest { padding: 0 56px; }
+/* The wash again, over the whole first screen, let through only behind the copy
+   (an ellipse: this text has a ragged edge, not corners) and the bottom row. */
+.lp-hero::before {
     content: '';
     position: absolute;
-    inset: -14% -14%;
+    inset: calc(-1 * var(--nav-height)) 0 0;
     z-index: -1;
     pointer-events: none;
-    /* An ellipse is right here, unlike the panels: the hero is centred text
-       with no corners to cover. A gradient rather than a blur, for the reason
-       .lp-panel::before gives. */
-    background: radial-gradient(closest-side, rgba(var(--scrim-rgb), 0.84) 55%, rgba(var(--scrim-rgb), 0) 100%);
+    opacity: 0.86;
+    background: var(--wash);
+    -webkit-mask-image:
+        radial-gradient(60% 46% at 32% 47%, #000 42%, transparent 100%),
+        linear-gradient(0deg, transparent, #000 28px, #000 70px, transparent 180px);
+    mask-image:
+        radial-gradient(60% 46% at 32% 47%, #000 42%, transparent 100%),
+        linear-gradient(0deg, transparent, #000 28px, #000 70px, transparent 180px);
 }
-.lp-eyebrow { color: var(--color-text-muted); margin-bottom: 20px; }
+.lp-eyebrow { color: var(--color-text-secondary); margin-bottom: 22px; }
 .lp-hero-title {
-    font-size: clamp(2.6rem, 7.4vw, 5.6rem);
-    line-height: 1.02;
-    letter-spacing: -0.04em;
-    margin: 0 0 26px;
+    font-size: clamp(2.7rem, 8.1vw, 8.4rem);
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+    margin: 0 0 30px -0.05em;
     font-weight: 800;
 }
 /* The two kinds of neuron the page is named for, carried into the title: bio
    purple into ai blue, the same two colours the mesh behind it is drawn in. */
 .lp-hero-grad {
-    background: linear-gradient(100deg, rgb(168, 85, 247) 0%, rgb(124, 92, 246) 45%, var(--color-primary) 100%);
+    background: linear-gradient(100deg, var(--bio) 0%, var(--ai) 78%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
     /* Descenders and the italic-free overhang of the last glyph sit outside the
        line box; without this the clip shaves them. */
-    padding: 0 0.04em 0.08em;
+    padding: 0 0.05em 0.1em;
 }
 .lp-hero-sub {
-    font-size: clamp(1rem, 1.6vw, 1.18rem);
-    line-height: 1.6;
+    font-size: clamp(1.05rem, 1.55vw, 1.4rem);
+    line-height: 1.5;
     color: var(--color-text-secondary);
     /* 560px was set against the largest size this clamps to. Once the font
        floors at 1rem the same box is 77 characters, so the ch term takes
        over on the way down and the px cap holds the top. */
     max-width: min(560px, 48ch);
-    margin: 0 auto 36px;
+    margin: 0 0 36px;
     text-wrap: balance;
 }
 .lp-hero-actions, .lp-cta {
     display: flex;
     gap: 14px;
-    justify-content: center;
+    align-items: center;
     flex-wrap: wrap;
 }
-.lp-cta { margin-top: 32px; }
+.lp-cta { margin-top: 44px; }
 
 .lp-btn {
     display: inline-flex;
@@ -3281,32 +3397,59 @@ body.cmd-open { overflow: hidden; }
 .lp-btn-primary {
     background: var(--color-primary);
     border-color: var(--color-primary);
-    color: #fff;
+    color: var(--on-primary);
 }
-.lp-btn-primary:hover { background: var(--color-primary-hover); color: #fff; }
+.lp-btn-primary:hover { background: var(--color-primary-hover); color: var(--on-primary); }
+.lp-btn:focus-visible, .lp-cue:focus-visible, .lp-latest-item:focus-visible, .lp-topic:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+}
 
-/* Scroll cue — the only always-on motion in the hero. */
-.lp-scroll-cue {
-    position: absolute;
-    bottom: 36px; left: 50%;
-    transform: translateX(-50%);
-    width: 22px; height: 34px;
-    border: 2px solid var(--color-text-muted);
-    border-radius: 12px;
-    opacity: 0.55;
+/* Scroll cue. A button, because it can be: it turns the page. */
+.lp-cue {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    color: var(--color-text-secondary);
+    transition: color var(--transition), background-color var(--transition);
 }
-.lp-scroll-cue span {
-    display: block;
-    width: 3px; height: 7px;
-    margin: 6px auto 0;
-    border-radius: 2px;
-    background: var(--color-text-muted);
-    animation: lp-cue 1.8s ease-in-out infinite;
-}
+.lp-cue:hover { color: var(--color-primary); background: var(--color-primary-light); }
+.lp-hero.is-live .lp-cue svg { animation: lp-cue 2.2s ease-in-out infinite; }
 @keyframes lp-cue {
-    0%, 100% { transform: translateY(0); opacity: 1; }
-    50%      { transform: translateY(9px); opacity: 0.2; }
+    0%, 100% { transform: translateY(-2px); }
+    50%      { transform: translateY(4px); }
 }
+
+/* The newest work. The slots are in index.html and only the titles arrive
+   later, so nothing moves when they do. */
+.lp-latest { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+.lp-latest-item {
+    display: block;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text);
+    transition: border-color var(--transition), color var(--transition);
+}
+.lp-latest-item[href]:hover { color: var(--color-primary); border-color: var(--color-primary); }
+.lp-latest-kind {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--color-text-secondary);
+}
+.lp-latest-title {
+    display: block;
+    margin-top: 2px;
+    font-weight: 600;
+    font-size: 1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+}
+.lp-latest.ready .lp-latest-title { opacity: 1; }
 
 /* ── Stage components ── */
 /* Ruled rows rather than boxes. A box per card inside a box per stage was two
@@ -3327,17 +3470,42 @@ body.cmd-open { overflow: hidden; }
     transition: background-color var(--transition);
 }
 .lp-card::after {
-    content: '→';
+    content: '';
     position: absolute;
     right: 8px;
     top: 50%;
+    width: 20px;
+    height: 20px;
     transform: translate(0, -50%);
-    font-size: 1.15rem;
+    /* Drawn, not typed: → is outside the Latin subset, so as a glyph it was
+       whatever arrow the reader's system had. */
+    background: currentColor;
     color: var(--color-text-muted);
+    -webkit-mask: var(--icon-arrow) center / contain no-repeat;
+    mask: var(--icon-arrow) center / contain no-repeat;
     transition: transform var(--transition), color var(--transition);
 }
 .lp-card:hover::after { transform: translate(6px, -50%); color: var(--color-primary); }
-.lp-card:hover h3 { color: var(--color-primary); }
+.lp-card:hover h3, .lp-card.is-firing h3 { color: var(--color-primary); }
+/* While its part of the figure is firing (data-fire, see setupLandingScroll)
+   an entry's rule lights up with it. */
+.lp-card::before, .lp-era::before {
+    content: '';
+    position: absolute;
+    left: 0; right: 0; top: -1px;
+    height: 2px;
+    background: linear-gradient(90deg, var(--bio), var(--ai));
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lp-card.is-firing::before, .lp-era.is-firing::before { transform: scaleX(1); }
+.lp-card-count {
+    margin-left: 10px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+}
 .lp-card h3 { transition: color var(--transition); }
 .lp-card:focus-visible {
     outline: 2px solid var(--color-primary);
@@ -3358,21 +3526,70 @@ body.cmd-open { overflow: hidden; }
 .lp-beats {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 24px;
-    margin-top: 8px;
-    text-align: left;
+    gap: 56px;
 }
 /* Stage 6 runs four. Its own modifier rather than auto-fit, so stage 2 keeps
    exactly three columns at every width it holds them — auto-fit would let the
    two stages disagree about their column count on the same viewport. */
-.lp-beats-4 { grid-template-columns: repeat(4, 1fr); gap: 20px; }
-.lp-beat { border-top: 1px solid var(--color-border-light); padding-top: 14px; }
+.lp-beats-4 { grid-template-columns: repeat(4, 1fr); gap: 36px; }
+
+/* ── Diagrams ── (LANDING_DIAGRAMS in js/app.js) */
+.lp-dia { display: block; width: 100%; max-width: 320px; margin-bottom: 20px; overflow: visible; }
+.lp-dia.bio { color: var(--bio); }
+.lp-dia.ai { color: var(--ai); }
+.lp-dia .cell { fill: currentColor; }
+.lp-dia .wire, .lp-dia .sig, .lp-dia .bound { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.lp-dia .wire { opacity: 0.5; }
+.lp-dia .dim { opacity: 0.22; }
+.lp-dia .bound { opacity: 0.45; stroke-dasharray: 3 6; }
+.lp-dia .goal { fill: none; stroke: currentColor; stroke-width: 2.4; }
+.lp-dia .grow { stroke-width: 7; opacity: 0.75; stroke-linecap: round; }
+.lp-dia .wire.fade { stroke-dasharray: 5 7; opacity: 0.35; }
+.lp-dia .cell.fade { opacity: 0.35; }
+/* One dash on a path of length 100, parked before its start. */
+.lp-dia .sig {
+    stroke-width: 4.5;
+    stroke-linecap: round;
+    stroke-dasharray: 7 200;
+    stroke-dashoffset: 8;
+    opacity: 0;
+}
+/* Paused rather than absent off screen, so a stage resumes where it was. */
+.lp-dia .sig, .lp-dia .grow, .lp-dia .fade {
+    animation: 2.4s linear infinite paused;
+}
+.lp-dia .sig { animation-name: lp-run; }
+.lp-dia .sig.d1 { animation-delay: 0.8s; }
+.lp-dia .sig.d2 { animation-delay: 1.6s; }
+.lp-dia .sig.half { animation-name: lp-run-half; animation-duration: 3.6s; }
+.lp-dia .sig.late { animation-name: lp-run-late; }
+.lp-dia .sig.exit { animation-name: lp-run-late; animation-duration: 7.2s; }
+.lp-dia .grow { animation: lp-grow 6s ease-in-out infinite paused; }
+.lp-dia .fade { animation: lp-fade 6s ease-in-out infinite paused; }
+.is-live .lp-dia .sig, .is-live .lp-dia .grow, .is-live .lp-dia .fade { animation-play-state: running; }
+@keyframes lp-run {
+    0% { stroke-dashoffset: 8; opacity: 1; }
+    90%, 100% { stroke-dashoffset: -100; opacity: 1; }
+}
+@keyframes lp-run-half {
+    0% { stroke-dashoffset: 8; opacity: 1; }
+    36%, 100% { stroke-dashoffset: -100; opacity: 1; }
+}
+@keyframes lp-run-late {
+    0%, 42% { stroke-dashoffset: 8; opacity: 0; }
+    43% { stroke-dashoffset: 8; opacity: 1; }
+    78%, 100% { stroke-dashoffset: -100; opacity: 1; }
+}
+@keyframes lp-grow { 0% { stroke-width: 1.6; } 70%, 92% { stroke-width: 8; } 100% { stroke-width: 1.6; } }
+@keyframes lp-fade { 0% { opacity: 0.9; } 70%, 92% { opacity: 0.1; } 100% { opacity: 0.9; } }
+
+.lp-beat { border-top: 0; padding-top: 0; }
 .lp-beat-term {
     display: block;
     font-size: clamp(1.1rem, 1.02rem + 0.4cqi, 1.3rem);
     font-weight: 700;
     letter-spacing: -0.01em;
-    color: var(--color-primary);
+    color: var(--color-text);
 }
 .lp-beat-note {
     display: block;
@@ -3385,8 +3602,7 @@ body.cmd-open { overflow: hidden; }
 .lp-stats {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 20px;
-    margin-top: 12px;
+    gap: 0;
 }
 /* Anchors out to where the work actually lives, for the same reason .lp-card
    became one: the box already lifts and lights on hover, so anything shaped
@@ -3400,11 +3616,11 @@ body.cmd-open { overflow: hidden; }
     display: block;
     color: inherit;
     text-decoration: none;
-    padding: 18px 14px;
+    padding: 4px 32px;
     border-left: 1px solid var(--color-border);
     transition: background-color var(--transition);
 }
-.lp-stat:first-child { border-left: 0; }
+.lp-stat:first-child { border-left: 0; padding-left: 0; }
 .lp-stat:hover .lp-stat-value { color: var(--color-primary-hover); }
 .lp-stat:hover .lp-stat-label { color: var(--color-text); }
 .lp-stat:focus-visible {
@@ -3413,21 +3629,20 @@ body.cmd-open { overflow: hidden; }
 }
 .lp-stat-value {
     display: block;
-    /* 2.8rem tied with the heading when the heading capped at 2.6rem; it caps
-       at 3.1rem now, so the count can be large without competing. */
-    font-size: clamp(2rem, 3.6vw, 2.8rem);
+    /* The largest type after the hero. The stage is the evidence for the whole
+       page, and these are it. */
+    font-size: clamp(2.6rem, 8cqi, 6.4rem);
+    line-height: 1;
     font-weight: 800;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.045em;
     color: var(--color-primary);
     font-variant-numeric: tabular-nums;
 }
 .lp-stat-label {
     display: block;
-    margin-top: 4px;
-    font-size: 0.82rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
+    margin-top: 10px;
+    font-size: 1rem;
+    color: var(--color-text-secondary);
 }
 
 /* ── Stage 3: the five eras ──
@@ -3437,9 +3652,16 @@ body.cmd-open { overflow: hidden; }
    height the panel has left costs nothing and keeps the stage inside the
    viewport on a short laptop. */
 .lp-chart { position: relative; }
-.lp-chart svg { display: block; width: 100%; height: clamp(90px, 15vh, 150px); }
+.lp-chart svg { display: block; width: 100%; height: clamp(80px, 14vh, 150px); }
+/* From the bio purple to the ai blue: by hand to delegated. The same mix
+   colours each era's label, so band and label find each other. */
+.lp-band-area, .lp-era {
+    --era: var(--ai);
+    --era: color-mix(in oklab, var(--bio), var(--ai) calc(var(--band-i) * 25%));
+}
 .lp-band-area {
-    fill: var(--color-primary);
+    fill: var(--era);
+    opacity: calc(0.4 + var(--band-i) * 0.13);
     transform-origin: center bottom;
 }
 .lp-chart.in-view .lp-band-area {
@@ -3465,58 +3687,75 @@ body.cmd-open { overflow: hidden; }
     grid-template-columns: repeat(5, 1fr);
     gap: 16px;
 }
-.lp-era { border-top: 1px solid var(--color-border-light); padding-top: 10px; }
+.lp-era { position: relative; border-top: 1px solid var(--color-border); padding-top: 10px; }
 .lp-era-term {
     display: block;
     font-weight: 700;
-    font-size: clamp(0.92rem, 0.88rem + 0.2cqi, 1.02rem);
-    color: var(--color-primary);
+    font-size: clamp(0.92rem, 0.88rem + 0.2cqi, 1.05rem);
+    color: var(--era);
 }
 .lp-era-note {
     display: block;
     margin-top: 3px;
     color: var(--color-text-secondary);
-    font-size: clamp(0.8rem, 0.78rem + 0.12cqi, 0.88rem);
+    font-size: clamp(0.84rem, 0.8rem + 0.12cqi, 0.95rem);
     line-height: 1.45;
 }
 
-/* ── Looping topic ticker ──
-   Two rows drifting opposite ways. The track holds the chip list twice, so
-   translating by -50% lands exactly on the duplicate and the wrap is
-   invisible. Pure CSS: no rAF loop competing with the canvas. */
-.lp-ticker { margin: 8px 0 4px; display: grid; gap: 12px; }
-.lp-ticker-row {
-    overflow: hidden;
-    /* Fade the ends so chips don't pop at the edge. A length, not 8%: on a
-       phone 8% was 27px and the chips read as cut off rather than passing. */
-    --fade: clamp(40px, 12%, 80px);
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+/* ── Looping topics ──
+   Two rows drifting opposite ways, edge to edge. The track holds the list
+   twice, so translating by -50% lands exactly on the duplicate and the wrap is
+   invisible. Pure CSS: no rAF loop competing with the canvas. Set as large type
+   and not as chips, because the subjects ARE this stage. */
+/* The rows run past the panel, so this stage's scrim is the stage: the wash
+   over the full width, let through from the heading to the second row. */
+.lp-topics { position: relative; isolation: isolate; }
+.lp-topics .lp-panel::before { content: none; }
+.lp-topics::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.84;
+    background: var(--wash);
+    -webkit-mask-image: linear-gradient(180deg, transparent 14%, #000 34%, #000 72%, transparent 88%);
+    mask-image: linear-gradient(180deg, transparent 14%, #000 34%, #000 72%, transparent 88%);
 }
+.lp-topics { flex-direction: column; justify-content: center; padding-left: 0; padding-right: 0; }
+.lp-topics .lp-panel-wide {
+    width: min(100% - 6.4vw, 1440px);
+    min-height: 0;
+    padding-bottom: 0;
+}
+.lp-topics .lp-head { margin-bottom: 36px; }
+.lp-ticker { width: 100%; display: grid; gap: 0.4rem; font-size: clamp(1.7rem, 3.9vw, 4.6rem); }
+.lp-ticker-row { overflow: hidden; }
 .lp-ticker-track {
     display: flex;
     width: max-content;
-    gap: 12px;
-    animation: lp-marquee 32s linear infinite;
-    will-change: transform;
+    animation: lp-marquee 70s linear infinite paused;
 }
 .lp-ticker-rtl .lp-ticker-track { animation-direction: reverse; }
-.lp-ticker-group { display: flex; gap: 12px; }
+.is-live .lp-ticker-track { animation-play-state: running; }
+.lp-ticker-group { display: flex; }
 .lp-ticker:hover .lp-ticker-track,
 .lp-ticker:focus-within .lp-ticker-track { animation-play-state: paused; }
 @keyframes lp-marquee {
     from { transform: translate3d(0, 0, 0); }
     to   { transform: translate3d(-50%, 0, 0); }
 }
-.lp-chip {
+.lp-topic {
     white-space: nowrap;
-    padding: 9px 18px;
-    border-radius: 999px;
-    border: 1px solid var(--color-border);
-    background: rgba(var(--color-surface-rgb), 0.7);
-    font-size: 0.88rem;
-    color: var(--color-text-secondary);
+    padding: 0.16em 0.5em;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    color: var(--color-text);
 }
+.lp-ticker-rtl .lp-topic { color: var(--color-text-secondary); }
+.lp-topic:hover, .lp-topic:focus-visible { color: var(--color-primary); }
+.lp-topic:focus-visible { outline-offset: -4px; }
 
 /* ── Section settling ──
    There is deliberately no `scroll-snap-type` here. It was implemented, felt
@@ -3550,9 +3789,9 @@ html.lp-snap .footer { scroll-snap-align: end; }
 /* ── Reveal-on-scroll ── */
 .reveal {
     opacity: 0;
-    transform: translateY(18px);
-    transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-    transition-delay: calc(var(--reveal-i, 0) * 70ms);
+    transform: translateY(16px);
+    transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: calc(var(--reveal-i, 0) * 45ms);
 }
 .reveal.in-view { opacity: 1; transform: none; }
 
@@ -3631,7 +3870,16 @@ html.lp-snap .footer { scroll-snap-align: end; }
    in the middle and cuts the kicker off the top and the last card off the
    bottom at once. Measured at 1152x720 the stage 1 panel alone was 106% of
    the viewport. Padding is the cheapest 40px to give back. */
-@media (max-height: 820px) {
+/* 880, not 820: a 1080p laptop at 125% scaling is 1536x864, and stage 1 ran to
+   104% of it. */
+@media (max-height: 880px) {
+    .lp-band { --band-pad: 12px; padding-bottom: 12px; }
+    .lp-band .lp-panel-band { gap: 12px; padding-top: 16px; padding-bottom: 16px; }
+    .lp-chart svg { height: clamp(64px, 10vh, 90px); }
+    .lp-hero { gap: 20px; padding-bottom: 22px; }
+    .lp-head { margin-bottom: 30px; }
+    .lp-hero-title { font-size: clamp(2.7rem, min(8.1vw, 15vh), 8.4rem); margin-bottom: 20px; }
+    .lp-hero-sub { margin-bottom: 26px; }
     .lp-stage { padding-top: 56px; padding-bottom: 56px; }
     .lp-panel { padding: 34px 40px; }
     .lp-panel h2 { margin-bottom: 14px; }
@@ -3646,6 +3894,7 @@ html.lp-snap .footer { scroll-snap-align: end; }
    throughout: it is exactly --nav-height, and below it a full panel would
    run under the navbar. */
 @media (max-height: 760px) {
+    .lp-dia { margin-bottom: 12px; }
     .lp-panel { padding: 28px 34px; }
     .lp-cards { gap: 12px; }
     .lp-card { padding: 14px 44px 14px 0; }
@@ -3663,6 +3912,29 @@ html.lp-snap .footer { scroll-snap-align: end; }
     .lp-split, .lp-split-left, .lp-full, .lp-band { justify-content: center; }
     .lp-band { align-items: center; }
     .lp-panel, .lp-panel-wide { width: 100%; max-width: 640px; padding: 28px 22px; }
+    .lp-band .lp-panel-band { width: 100%; max-width: 640px; }
+    /* Full width, and a figure stage rests on its TOP here, so the ramp is
+       lined up with the panel's top: the navbar and the figure's 40vh. */
+    .lp-split .lp-panel, .lp-split-left .lp-panel, .lp-band .lp-panel {
+        --scrim-x: center;
+        --scrim-y: calc(24px - var(--nav-height) - 40vh);
+    }
+    .lp-head, .lp-panel-band .lp-head { grid-template-columns: 1fr; row-gap: 14px; margin-bottom: 26px; }
+    .lp-panel-band .lp-head { margin-bottom: 0; }
+    .lp-topics { padding-left: 0; padding-right: 0; }
+    .lp-topics .lp-panel-wide { width: 100%; padding-bottom: 0; }
+    .lp-latest { gap: 16px 20px; }
+    /* Two lines, reserved, rather than one cut short. */
+    .lp-latest-title { white-space: normal; font-size: 0.94rem; line-height: 1.35; min-height: 2.7em; }
+    .lp-cue { display: none; }            /* a thumb needs no telling */
+    .lp-hero { padding: 24px 0 14px; }
+    .lp-hero-inner, .lp-latest { padding: 0 22px; }
+    .lp-hero-title { font-size: clamp(2.7rem, min(13vw, 11.5vh), 6rem); }
+    .lp-hero::before {
+        -webkit-mask-image: linear-gradient(0deg, transparent, #000 40px, #000 60%, transparent 92%);
+        mask-image: linear-gradient(0deg, transparent, #000 40px, #000 60%, transparent 92%);
+        opacity: 0.74;
+    }
     .lp-panel-band { gap: 20px; }
     /* Five era columns won't hold below 900px — 140px each is three words a
        line — but five ROWS is worse: at 900x700 that put the panel at 103% of
@@ -3697,24 +3969,22 @@ html.lp-snap .footer { scroll-snap-align: end; }
        a lead and a CTA, and three tall cards pushed the panel to 113% of the
        viewport at 820x640. A count and a one-word label fit 120px. */
     .lp-stats { grid-template-columns: repeat(3, 1fr); gap: 10px; }
-    .lp-stat { padding: 18px 8px; }
-    .lp-beats { grid-template-columns: 1fr; gap: 14px; }
+    .lp-stats { gap: 0; }
+    .lp-stat { padding: 4px 16px; }
+    .lp-beats { gap: 24px; }
     /* Four beats stacked is the tallest this stage gets; two columns holds
        the height down through the tablet range, the same trade stage 3's era
        labels make. */
-    .lp-beats-4 { grid-template-columns: repeat(2, 1fr); gap: 14px 20px; }
+    .lp-beats-4 { grid-template-columns: repeat(2, 1fr); gap: 20px 28px; }
+    .lp-beats-4 .lp-dia { max-width: 170px; margin-bottom: 6px; }
 }
 
 /* Reduced motion: no marquee, no reveal travel, no scroll cue bounce. The
    canvas snaps between phases instead of easing (see js/neural-bg.js). */
 @media (prefers-reduced-motion: reduce) {
     .lp-ticker-track { animation: none; }
-    .lp-ticker-row {
-        overflow-x: auto;
-        -webkit-mask-image: none;
-        mask-image: none;
-    }
-    .lp-scroll-cue span { animation: none; }
+    .lp-ticker-row { overflow-x: auto; }
+    .lp-hero.is-live .lp-cue svg, .lp-dia * { animation: none !important; }
     .reveal { opacity: 1; transform: none; transition: none; }
     .lp-chart.in-view .lp-band-area { animation: none; }
 }
@@ -3728,10 +3998,20 @@ html.lp-snap .footer { scroll-snap-align: end; }
        them stacked is the tallest block on the page at this width — 119% of a
        375x667 viewport before this. The row keeps its own tighter type rather
        than shrinking every beat on the page. */
-    .lp-beats-4 { grid-template-columns: 1fr; gap: 8px; }
-    .lp-beats-4 .lp-beat { padding-top: 7px; }
-    .lp-beats-4 .lp-beat-term { font-size: 0.96rem; }
-    .lp-beats-4 .lp-beat-note { font-size: 0.8rem; line-height: 1.4; }
+    .lp-latest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* The diagram stands beside its words instead of over them: stacked, four
+       pictures would be the height of the screen on their own. Drawn heavier,
+       because the drawing is under half its desktop size. */
+    .lp-beats { grid-template-columns: 1fr; gap: 26px; }
+    .lp-beats-4 { gap: 16px; }
+    .lp-beat { display: grid; grid-template-columns: 120px 1fr; column-gap: 20px; align-content: center; }
+    .lp-beats-4 .lp-beat { grid-template-columns: 96px 1fr; column-gap: 18px; }
+    .lp-dia, .lp-beats-4 .lp-dia { grid-row: 1 / 3; margin: 4px 0 0; }
+    .lp-dia .cell { r: 10px; }
+    .lp-dia .wire:not(.grow), .lp-dia .goal { stroke-width: 3.4; }
+    .lp-dia .sig { stroke-width: 9; }
+    .lp-beats-4 .lp-beat-term { font-size: 1rem; }
+    .lp-beats-4 .lp-beat-note { font-size: 0.86rem; line-height: 1.42; margin-top: 2px; }
     .lp-eras { grid-template-columns: 1fr; gap: 7px; }
     .lp-era { padding-top: 7px; }
     .lp-era-note { line-height: 1.38; }
@@ -3766,10 +4046,8 @@ html.lp-snap .footer { scroll-snap-align: end; }
     .lp-chart-axis { font-size: 0.62rem; }
     .lp-eras { gap: 7px; }
     .lp-era { padding-top: 7px; }
-    .lp-beats-4 { gap: 6px; }
-    .lp-beats-4 .lp-beat { padding-top: 6px; }
-    .lp-beats-4 .lp-beat-note { line-height: 1.34; }
-    .lp-stat { padding: 14px 8px; }
+    .lp-beats-4 { gap: 12px; }
+    .lp-cta { margin-top: 26px; }
 }
 
 /* Type, and only once the box was spent — the order the tiers above establish.
@@ -3795,4 +4073,17 @@ html.lp-snap .footer { scroll-snap-align: end; }
     .lp-btn { padding: 11px 18px; }
     /* The hero's three-word eyebrow ran edge to edge at 0.16em. */
     .lp-eyebrow { letter-spacing: 0.1em; }
+}
+
+/* Short phones, where stage 6 and the hero are the binding cases: the drawings
+   repeat what the words beside them say, and the newest post and code stand for
+   the row. */
+@media (max-width: 560px) and (max-height: 760px) {
+    .lp-beats-4 { gap: 12px; }
+    .lp-beats-4 .lp-beat { display: block; }
+    .lp-beats-4 .lp-dia { display: none; }
+    .lp-latest-item:nth-child(n+3) { display: none; }
+    .lp-latest-title { min-height: 0; }
+    .lp-head { margin-bottom: 18px; row-gap: 8px; }
+    .lp-hero-sub { margin-bottom: 22px; }
 }

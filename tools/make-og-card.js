@@ -42,22 +42,22 @@ const MARK = `
 </svg>`;
 
 // The brain is READ from js/neural-bg.js rather than copied here, so the card
-// cannot drift from the figure the page actually draws. Level 1 (97 nodes /
-// 244 edges) is what a desktop budget reaches on stage 1.
+// cannot drift from the figure the page actually draws. One depth digit per
+// edge, 1 back .. 9 front, weighs the wires the way the canvas does.
 function brainGraph() {
     const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'neural-bg.js'), 'utf8');
-    const grab = (name) => {
+    const text = (name) => {
         const i = src.indexOf('const ' + name);
         if (i < 0) throw new Error(name + ' not found in js/neural-bg.js');
         return src.slice(i, src.indexOf(';', i))
-            .replace(/^[^=]*=/, '').replace(/'/g, '').replace(/\+/g, '')
-            .trim().split(/\s+/).map(Number);
+            .replace(/^[^=]*=/, '').replace(/'\s*\+\s*'/g, '').replace(/'/g, '').trim();
     };
-    const f = grab('BRAIN_GRAPH_XY1'), nodes = [];
+    const grab = (name) => text(name).split(/\s+/).map(Number);
+    const f = grab('BRAIN_MESH_XY'), nodes = [];
     for (let i = 0; i + 1 < f.length; i += 2) nodes.push({ x: f[i], y: f[i + 1] });
-    const e = grab('BRAIN_GRAPH_E1'), edges = [];
+    const e = grab('BRAIN_MESH_E'), edges = [];
     for (let i = 0; i + 1 < e.length; i += 2) edges.push([e[i], e[i + 1]]);
-    return { nodes, edges };
+    return { nodes, edges, depth: [...text('BRAIN_MESH_D')].map(Number) };
 }
 
 // Deterministic randomness. The card must regenerate identically or every
@@ -130,11 +130,25 @@ function ghostField(rand, avoid) {
            `<g fill="${AI}" fill-opacity="0.28">${dots}</g>`;
 }
 
+// The page seats its cells on an even spread of the mesh's vertices (farthest
+// point first), not on all of them; the same rule, with as many as it has.
+const CELLS = 110;
+function spread(P, count) {
+    const d = P.map(() => Infinity), out = [];
+    let cur = 0;
+    while (out.length < count) {
+        out.push(cur);
+        P.forEach((p, i) => { d[i] = Math.min(d[i], Math.hypot(p[0] - P[cur][0], p[1] - P[cur][1])); });
+        cur = d.indexOf(Math.max(...d));
+    }
+    return out;
+}
+
 // Laid out the way stage 1 lays it out: mirrored in x so the figure faces the
 // copy, which sits on its right. Cells on the nodes and wires between them —
 // no fill, no outline, because nothing in the mesh is stroked line work.
 function meshSVG(box, avoid) {
-    const { nodes, edges } = brainGraph();
+    const { nodes, edges, depth } = brainGraph();
     const rand = rng(20260907);
     const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
     const x0 = Math.min(...xs), x1 = Math.max(...xs);
@@ -143,19 +157,23 @@ function meshSVG(box, avoid) {
     const w = (x1 - x0) * k, h = (y1 - y0) * k;
     const ox = box.x + (box.w - w) / 2, oy = box.y + (box.h - h) / 2;
     const P = nodes.map(n => [ox + w - (n.x - x0) * k, oy + (n.y - y0) * k]);
-    const wires = edges.map(([a, b]) =>
-        `<line x1="${P[a][0].toFixed(1)}" y1="${P[a][1].toFixed(1)}" ` +
-        `x2="${P[b][0].toFixed(1)}" y2="${P[b][1].toFixed(1)}"/>`).join('');
+    // Back to front, thinner and fainter toward the back, as on the canvas.
+    const wires = edges.map((e, i) => i).sort((i, j) => depth[i] - depth[j]).map((i) => {
+        const [a, b] = edges[i], u = depth[i] / 9;
+        return `<line x1="${P[a][0].toFixed(1)}" y1="${P[a][1].toFixed(1)}" ` +
+            `x2="${P[b][0].toFixed(1)}" y2="${P[b][1].toFixed(1)}" ` +
+            `stroke-width="${(0.4 + 1.5 * u).toFixed(2)}" stroke-opacity="${(0.22 + 0.6 * u).toFixed(2)}"/>`;
+    }).join('');
     let neurites = '', somata = '', nuclei = '';
-    for (const [x, y] of P) {
-        const c = bioCell(x, y, 4.2, rand);
+    for (const [x, y] of spread(P, CELLS).map(i => P[i])) {
+        const c = bioCell(x, y, 3.2, rand);
         neurites += c.neurites; somata += c.soma; nuclei += c.nucleus;
     }
     return `<svg width="1200" height="630" style="position:absolute;inset:0">
         ${ghostField(rng(7717), avoid)}
         <g stroke="${BIO}" stroke-width="1.05" stroke-opacity="0.6" fill="none"
            stroke-linecap="round">${neurites}</g>
-        <g stroke="${BIO}" stroke-width="1.7" stroke-opacity="0.62" fill="none">${wires}</g>
+        <g stroke="${BIO}" stroke-linecap="round" fill="none">${wires}</g>
         <g fill="${BIO}" fill-opacity="0.95">${somata}</g>
         <g fill="${INK}" fill-opacity="0.42">${nuclei}</g></svg>`;
 }

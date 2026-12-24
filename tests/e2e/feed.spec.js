@@ -230,9 +230,70 @@ test('landing page renders all nine stages', async ({ page }) => {
     await expect(page.locator('.lp-hero-title')).toBeVisible();
 });
 
-test('landing hero reveals its content', async ({ page }) => {
+test('the hero is in the HTML and waits for neither the mesh nor the app', async ({ page }) => {
+    // The headline used to appear only once 200KB of canvas code had arrived.
+    await page.route('**/js/neural-bg.js', r => r.abort());
+    await page.route('**/js/app.js', r => r.abort());
     await page.goto('/');
-    await expect(page.locator('.lp-hero-title.in-view')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.lp-hero-title')).toBeVisible();
+    await expect(page.locator('.lp-hero-title')).toContainText('Artificial Intelligence');
+});
+
+test('the landing page works without its background', async ({ page }) => {
+    await page.route('**/js/neural-bg.js', r => r.abort());
+    await page.goto('/');
+    await expect(page.locator('.lp-stage')).toHaveCount(9);
+    await page.locator('.lp-cue').click();
+    await expect(page.locator('.lp-rail .lp-rail-mark').nth(1))
+        .toHaveAttribute('aria-current', 'step', { timeout: 5000 });
+});
+
+test('a direct link to another route never shows the hero', async ({ page }) => {
+    await page.route('**/js/app.js', r => r.abort());
+    await page.goto('/#/blog');
+    await expect(page.locator('.lp-hero')).toBeHidden();
+});
+
+test('the hero comes back after leaving and returning', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.lp-stage')).toHaveCount(9);
+    await page.goto('/#/blog');
+    await expect(page.locator('.lp-stage')).toHaveCount(0);
+    await page.goto('/#/');
+    await expect(page.locator('.lp-stage')).toHaveCount(9);
+    await expect(page.locator('.lp-hero-title')).toBeVisible();
+    await expect(page.locator('.lp-latest-item[data-latest="post"]')).toHaveAttribute('href', /#\/(post|pdf)\//);
+});
+
+test('the latest row, card counts and topics all lead somewhere real', async ({ page }) => {
+    await page.goto('/');
+    const latest = page.locator('.lp-latest-item');
+    await expect(latest).toHaveCount(4);
+    for (const kind of ['post', 'code', 'dataset', 'model']) {
+        await expect(page.locator(`.lp-latest-item[data-latest="${kind}"]`)).toHaveAttribute('href', /#\/(post|pdf)\/.+/);
+    }
+    await expect(page.locator('.lp-card-count').first()).toHaveText(/\d+/);
+
+    const posts = await page.evaluate(async () => {
+        const m = await (await fetch('content/posts.json')).json();
+        return Array.isArray(m) ? m : m.posts;
+    });
+    const live = posts.filter(p => !p.draft);
+    const has = {
+        post: s => live.some(p => p.slug === s),
+        pdf: s => live.some(p => p.slug === s),
+        tag: s => live.some(p => (p.tags || []).includes(s)),
+        category: s => live.some(p => p.category === s),
+        collection: s => live.some(p => p.collection === s),
+    };
+    const hrefs = await page.locator('a.lp-topic, a.lp-card, a.lp-latest-item')
+        .evaluateAll(as => as.map(a => a.getAttribute('href')));
+    expect(hrefs.length).toBeGreaterThan(12);
+    const dead = hrefs.filter(h => {
+        const m = /^#\/(post|pdf|tag|category|collection)\/(.+)$/.exec(h);
+        return m && !has[m[1]](decodeURIComponent(m[2]));
+    });
+    expect(dead).toEqual([]);
 });
 
 // Stage 8 counts live from the two profiles. Both are stubbed so the tests
@@ -283,6 +344,7 @@ test('scrolling drives the neural background phase', async ({ page }) => {
         return window.__lpPhase;
     });
 
+    await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.setPhase);
     // Wrap setPhase so the test can observe what scroll feeds the canvas.
     await page.evaluate(() => {
         const orig = window.NeuralBG.setPhase;
@@ -345,6 +407,29 @@ test('the mesh falls back to the main thread and still paints', async ({ page })
         return n;
     });
     expect(lit).toBeGreaterThan(1000);
+});
+
+test('a figure still forms under reduced motion', async ({ page }) => {
+    // It never did: the shape only switched while the ease was in flight, and
+    // reduced motion has no ease. Drawn on the main thread so it can be read.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => { delete HTMLCanvasElement.prototype.transferControlToOffscreen; });
+    await page.goto('/');
+    await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.thread);
+    await page.evaluate(() => {
+        const r = document.querySelectorAll('.lp-stage')[1].getBoundingClientRect();
+        scrollTo({ top: scrollY + r.top, behavior: 'instant' });
+    });
+    // The brain covers the left half; without it a few receded dots are lit.
+    await page.waitForFunction(() => {
+        const c = document.getElementById('neural-bg');
+        const w = Math.floor(c.width / 2);
+        const d = c.getContext('2d').getImageData(0, 0, w, c.height).data;
+        let n = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 24) n++;
+        window.__lit = n / (w * c.height);
+        return window.__lit > 0.05;
+    }, null, { timeout: 8000 });
 });
 
 test('leaving the landing page resets the background phase', async ({ page }) => {
