@@ -120,15 +120,19 @@
                 }
                 hull.pop();
             }
-            if (z < 0.02) this.shadows.push(this.put(hull.map(p => [Math.max(-1, Math.min(1, p[0])), Math.max(-1, Math.min(1, p[1])), 0])));
+            // `of` is the solid about to be made, if any: it moves along with that.
+            if (z < 0.02) this.shadows.push({ of: this.solids.length, pts: hull.map(p => [Math.max(-1, Math.min(1, p[0])), Math.max(-1, Math.min(1, p[1])), 0]) });
         }
         flow(pts, cls = '') { this.flows.push({ pts, cls }); return this; }
         // Contents rise one after another, the far corner first.
         done() {
             this.solids.forEach((s, i) => {
                 s.late = Math.max(0, Math.min(1, (s.x + s.y + 2) / 4));
+                // How far off the plate it starts: the exploded view lifts it by that.
+                s.base = s.faces.length ? Math.min(...s.faces.flatMap(f => f.i.map(k => this.v[k * 3 + 2]))) : 0;
                 s.to = i + 1 < this.solids.length ? this.solids[i + 1].from : this.v.length / 3;
             });
+            this.shadows = this.shadows.map(w => ({ mv: this.solids[w.of] ? this.solids[w.of].mv : 0, i: this.put(w.pts) }));
             this.v = Float32Array.from(this.v);
             return this;
         }
@@ -615,22 +619,28 @@
         }
         return true;
     };
-    // As large as the box allows, at every angle it can be turned to. `room` is
-    // what the names down the right take, and `pad` how far the canvas runs on to
-    // the left of the box, where a lifted plate goes.
-    function fit(name, W, H, room, pad) {
-        const def = SCENES[name], n = def.layers.length, gap = def.gap || 0, high = (n - 1) * gap;
-        const f = { u: 1, cx: 0, cy: 0, gap, W, H, pad }, d = Math.SQRT1_2;
+    // How far a scene reaches at every angle it can be turned to, at scale 1:
+    // half its width, its top and its bottom. `top` is what stands on the last
+    // plate, and `foot` how far the lowest hangs below its own face.
+    function reach(gap, n, top, foot) {
+        const f = { u: 1, cx: 0, cy: 0 }, d = Math.SQRT1_2, high = (n - 1) * gap;
         let x = 0, y0 = 1e9, y1 = -1e9;
         for (let a = 0; a < 8; a++) {
             const X = Math.cos(a * Math.PI / 4) * 1.414, Y = Math.sin(a * Math.PI / 4) * 1.414;
-            for (const z of [-0.17, high]) {
+            for (const z of [-foot, high]) {
                 const p = spot(f, X, Y, z, 1, 0);
                 x = Math.max(x, Math.abs(p[0])); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
             }
         }
-        // What stands on the top plate.
-        y0 = Math.min(y0, spot(f, -0.35, -0.35, high + (room ? 1.02 : n > 1 ? 0.32 : 0.72), d, d)[1], spot(f, -1, -1, high + 0.2, d, d)[1]);
+        y0 = Math.min(y0, spot(f, -0.35, -0.35, high + top, d, d)[1], spot(f, -1, -1, high + 0.2, d, d)[1]);
+        return [x, y0, y1];
+    }
+    // As large as the box allows. `room` is
+    // what the names down the right take, and `pad` how far the canvas runs on to
+    // the left of the box, where a lifted plate goes.
+    function fit(name, W, H, room, pad) {
+        const def = SCENES[name], n = def.layers.length, gap = def.gap || 0, f = { gap, W, H, pad };
+        const [x, y0, y1] = reach(gap, n, room ? 1.02 : n > 1 ? 0.32 : 0.72, 0.17);
         const u = Math.min((W - room - 4) / (2 * x), (H - 6) / (y1 - y0));
         f.cx = room ? x * u + 2 : W / 2;
         f.cy = (H - (y0 + y1) * u) / 2;
@@ -639,6 +649,25 @@
         f.slide = Math.min(0.62, pad / u);
         return f;
     }
+    // The same scene pulled apart, in the room there is `above` and `below` its
+    // box: the plates as far from each other as that allows, and no smaller than
+    // it has to be for the things on each to be seen whole.
+    function openFit(f, n, room, above, below) {
+        const tall = f.H + above + below - 10;
+        for (let u = f.u * 1.12; ; u *= 0.97) {
+            for (let gap = 1.75; gap > 1.28; gap -= 0.05) {
+                const [x, y0, y1] = reach(gap, n, 1.3, 0.44);
+                if (u > f.u * 0.5 && ((y1 - y0) * u > tall || 2 * x * u > f.W - room - 4)) continue;
+                return { ...f, u, gap, slide: 0, cx: f.cx, cy: (f.H + below - above - (y0 + y1) * u) / 2, edge: Math.max(f.edge, f.cx + x * u + 14) };
+            }
+        }
+    }
+    const between = (a, b, t) => {
+        const f = { ...a };
+        for (const k of ['u', 'cx', 'cy', 'gap', 'slide', 'edge']) f[k] = a[k] + (b[k] - a[k]) * t;
+        return f;
+    };
+    const SPREAD = 0.62;                 // how far apart a plate's own parts go
 
     // ── The engine ──
     function createEngine(post, newCanvas) {
@@ -692,7 +721,6 @@
             constructor(id, name, canvas) {
                 const def = SCENES[name];
                 this.id = id;
-                this.gap = def.gap || 0;
                 this.canvas = canvas;
                 this.g = canvas.getContext('2d');
                 this.stack = name === 'stack';
@@ -701,6 +729,8 @@
                 this.spin = 0;
                 this.rest = undefined;
                 this.held = false;
+                this.open = this.openTo = 0;     // pulled apart
+                this.apart = 0;                  // the same, eased
                 this.lean = this.leanTo = 0;     // following the pointer
                 this.scan = -0.7;
                 this.sweep = -1;                 // the arch's run, 0..1, or none
@@ -709,9 +739,10 @@
             }
 
             // ── What moves it ──
-            size(f, dpr) {
-                this.f = f; this.dpr = dpr; this.kept = null;
-                this.canvas.width = Math.round((f.W + f.pad) * dpr); this.canvas.height = Math.round(f.H * dpr);
+            size(shut, wide, above, below, dpr) {
+                this.shut = shut; this.wide = wide; this.dpr = dpr; this.kept = null;
+                this.above = above; this.below = below;
+                this.canvas.width = Math.round((shut.W + shut.pad) * dpr); this.canvas.height = Math.round((shut.H + above + below) * dpr);
                 this.draw();
             }
             enter() { if (!this.shown) { this.shown = true; if (calm) { this.age = 9; this.draw(); } else wake(this); } }
@@ -726,6 +757,7 @@
                 wake(this);
             }
             turn(a) { this.turned += a; wake(this); }
+            explode(on) { this.openTo = on && this.wide ? 1 : 0; wake(this); }
             step(dt) {
                 const to = (v, w, r) => { const n = v + (w - v) * (1 - Math.pow(1 - r, dt)); return Math.abs(w - n) < 0.0015 ? w : n; };
                 this.age += calm ? 9 : dt / 60;
@@ -745,6 +777,10 @@
                     } else if (l.grow < 1) l.grow = calm ? 1 : Math.min(1, l.grow + dt / 50);
                     if (l.out !== l.want || l.next >= 0 || l.grow < 1) busy = true;
                 }
+                if (this.open !== this.openTo) {
+                    this.open = calm ? this.openTo : clamp(this.open + Math.sign(this.openTo - this.open) * dt / 54, 0, 1);
+                    busy = busy || this.open !== this.openTo;
+                }
                 if (this.sweep >= 0) {
                     this.sweep += dt / 150;
                     if (this.sweep >= 1 || calm) this.sweep = -1; else busy = true;
@@ -756,25 +792,29 @@
 
             // ── Drawing ──
             ready(g) {
-                g.setTransform(this.dpr, 0, 0, this.dpr, this.f.pad * this.dpr, 0);
+                g.setTransform(this.dpr, 0, 0, this.dpr, this.f.pad * this.dpr, this.above * this.dpr);
                 g.lineJoin = 'round'; g.lineCap = 'round';
                 return g;
             }
             draw() {
-                if (!this.shown || !this.f || !inks) return;
+                if (!this.shown || !this.shut || !inks) return;
+                // Slow, fast, slow: a pull, not a jump.
+                const t = this.open;
+                this.apart = t * t * t * (t * (t * 6 - 15) + 10);
+                this.f = this.apart ? between(this.shut, this.wide, this.apart) : this.shut;
                 const { f, layers } = this, g = this.ready(this.g), n = layers.length, top = layers[n - 1];
                 const a = REST + this.lean + this.turned - 0.55 * (1 - ease(this.age / 1.2));
                 this.c = Math.cos(a); this.s = Math.sin(a);
-                g.clearRect(-f.pad, 0, f.W + f.pad, f.H);
+                g.clearRect(-f.pad, -this.above, f.W + f.pad, f.H + this.above + this.below);
                 this.line = clamp(f.u / 125, 0.55, 1.15);
                 const flows = [];
                 this.still = this.age > 3 && layers.every(l => !l.want && !l.out);
                 // With the rest standing still, a change of the top layer redraws only
                 // that: what is under it is kept as a picture.
                 const under = this.still && n > 2 && (top.next >= 0 || top.grow < 1);
-                const key = under ? `${a} ${this.scan}` : null;
+                const key = under ? `${a} ${this.scan} ${t}` : null;
                 if (under && this.kept !== key) {
-                    const k = this.below || (this.below = newCanvas().getContext('2d'));
+                    const k = this.under || (this.under = newCanvas().getContext('2d'));
                     k.canvas.width = this.canvas.width; k.canvas.height = this.canvas.height;
                     this.g = this.ready(k);
                     for (let i = 0; i < n - 1; i++) this.layer(i, null, false);
@@ -783,18 +823,18 @@
                 this.kept = key;
                 if (under) {
                     g.setTransform(1, 0, 0, 1, 0, 0);
-                    g.drawImage(this.below.canvas, 0, 0);
+                    g.drawImage(this.under.canvas, 0, 0);
                     this.ready(g);
                 }
                 for (let i = 0; i < n; i++) this.layer(i, flows, under && i < n - 1);
                 g.globalAlpha = 1;
-                post({ id: this.id, yaw: a, flows });
+                post({ id: this.id, yaw: a, apart: this.apart, flows });
             }
             layer(i, flows, kept) {
                 const { f, g, layers } = this, l = layers[i], up = layers[i + 1];
                 const come = ease((this.age - i * 0.14) / 0.55), bag = bagOf(l.bags[l.at]);
                 if (come <= 0) return;
-                const o = ease(l.out), ox = -o * f.slide * f.u, oy = o * 0.2 * f.u, z = i * this.gap + (1 - come) * 0.5;
+                const o = ease(l.out), ox = -o * f.slide * f.u, oy = o * f.slide * 0.32 * f.u, z = i * f.gap + (1 - come) * 0.5;
                 const grow = Math.min(l.grow, (this.age - i * 0.14 - 0.25) / 1.0);
                 const posts = up && !l.want && !up.want && this.age > 1 + i * 0.14;
                 if (!kept) {
@@ -807,7 +847,7 @@
                 }
                 if (!flows) return;
                 const way = (pts, cls) => flows.push([`M${pts.map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}`, `sig ${cls}`]);
-                if (grow >= 1) bag.flows.forEach(w => way(w.pts.map(p => { const q = spot(f, p[0], p[1], p[2] + z, this.c, this.s); return [q[0] + ox, q[1] + oy]; }), w.cls));
+                if (grow >= 1 && !this.apart) bag.flows.forEach(w => way(w.pts.map(p => { const q = spot(f, p[0], p[1], p[2] + z, this.c, this.s); return [q[0] + ox, q[1] + oy]; }), w.cls));
                 if (posts && this.stack) { const q = this.corners(i).sort((p, r) => r.far - p.far)[0]; way([q.a, q.b], `d${i % 3}`); }
             }
             // One bag of solids at height z: far ones first, `grow` of the way up.
@@ -816,15 +856,18 @@
             bag(b, z, grow, ox, oy, lid) {
                 const { c, s, g, f } = this, u = f.u, v = b.v, cx = f.cx + ox, cy = f.cy + oy;
                 const N = v.length / 3, sx = b.sx || (b.sx = new Float32Array(N)), sy = b.sy || (b.sy = new Float32Array(N));
+                const spread = this.apart * SPREAD;
+                const place = (i, mv, off, up) => {
+                    const x = v[i * 3] + mv, y = v[i * 3 + 1], h = off + v[i * 3 + 2] * up;
+                    const Y = x * s + y * c, k = EYE / (EYE - Y * CP - h * SP) * u;
+                    sx[i] = cx + (x * c - y * s) * k;
+                    sy[i] = cy + (Y * SP - h * CP) * k;
+                };
                 const order = b.order || (b.order = b.solids.slice());
                 for (const o of b.solids) {
                     const up = o.up = grow >= 2 ? 1 : ease(grow * 1.6 - o.late * 0.6), mv = o.mv * this.scan;
-                    for (let i = o.from; i < o.to; i++) {
-                        const x = v[i * 3] + mv, y = v[i * 3 + 1], h = z + v[i * 3 + 2] * up;
-                        const Y = x * s + y * c, k = EYE / (EYE - Y * CP - h * SP) * u;
-                        sx[i] = cx + (x * c - y * s) * k;
-                        sy[i] = cy + (Y * SP - h * CP) * k;
-                    }
+                    const off = z + (o.base > 0 ? o.base * spread * up : o.base < -0.06 ? (o.base + 0.05) * spread * 3.4 : 0);
+                    for (let i = o.from; i < o.to; i++) place(i, mv, off, up);
                     const p = o.at || o;
                     o.far = p.x * s + p.y * c;
                     o.own = o.x * s + o.y * c;
@@ -842,7 +885,7 @@
                 if (b.shadows.length) {
                     g.fillStyle = inks.shadow;
                     g.beginPath();
-                    for (const i of b.shadows) { trace(i); g.closePath(); }
+                    for (const w of b.shadows) { for (const i of w.i) place(i, w.mv * this.scan, z, 0); trace(w.i); g.closePath(); }
                     const was = g.globalAlpha;
                     g.globalAlpha = was * clamp(grow, 0, 1);
                     g.fill();
@@ -907,8 +950,8 @@
             corners(i) {
                 return CORNERS.map(([x, y]) => ({
                     far: x * this.s + y * this.c,
-                    a: spot(this.f, x * 0.985, y * 0.985, i * this.gap, this.c, this.s),
-                    b: spot(this.f, x * 0.985, y * 0.985, (i + 1) * this.gap - 0.17, this.c, this.s),
+                    a: spot(this.f, x * 0.985, y * 0.985, i * this.f.gap, this.c, this.s),
+                    b: spot(this.f, x * 0.985, y * 0.985, (i + 1) * this.f.gap - 0.17 - this.apart * 0.25, this.c, this.s),
                 }));
             }
             posts(i, front) {
@@ -917,7 +960,9 @@
                 g.lineWidth = this.line * 1.6;
                 g.beginPath();
                 this.corners(i).forEach(q => { if (q.far > 0.02 === front) { g.moveTo(...q.a); g.lineTo(...q.b); } });
+                if (this.apart) g.setLineDash([3, 5]);
                 g.stroke();
+                g.setLineDash([]);
             }
             // From the plate's right-hand corner to its name.
             leader(i, ox, oy) {
@@ -926,7 +971,7 @@
                 g.lineWidth = this.line;
                 g.beginPath();
                 g.moveTo(q[0] + ox, q[1] + oy);
-                g.lineTo(this.f.edge, spot(this.f, 0, 0, i * this.gap, 1, 0)[1]);
+                g.lineTo(this.f.edge, spot(this.f, 0, 0, i * this.f.gap, 1, 0)[1]);
                 g.stroke();
             }
         }
@@ -960,10 +1005,11 @@
     const SVG = 'http://www.w3.org/2000/svg';
     const handles = new Map();
     let engine = null, worker = null, ids = 0;
-    function answer({ id, yaw, flows }) {
+    function answer({ id, yaw, apart, flows }) {
         const h = handles.get(id);
         if (!h) return;
         h.yaw = yaw;
+        if (apart !== h.apart) h.spread(apart);
         // The signals are CSS: a dash sent along each path, on a layer of its own,
         // so nothing is drawn again for them.
         const kids = h.svg.children;
@@ -994,7 +1040,7 @@
         if (can()) {
             try { worker = new Worker(SRC); worker.onmessage = (e) => answer(e.data); } catch (e) { worker = null; }
             // It could not be fetched: draw here instead, on canvases of our own.
-            if (worker) worker.onerror = (e) => { e.preventDefault(); worker.terminate(); worker = null; api.thread = 'main'; local(); handles.forEach(h => h.open(true)); };
+            if (worker) worker.onerror = (e) => { e.preventDefault(); if (e.message) console.error(`landing-3d: ${e.message} (${e.lineno})`); worker.terminate(); worker = null; api.thread = 'main'; local(); handles.forEach(h => h.open(true)); };
         }
         if (!worker) local(); else begin();
         api.thread = worker ? 'worker' : 'main';
@@ -1013,21 +1059,36 @@
         const id = ++ids, svg = document.createElementNS(SVG, 'svg');
         svg.setAttribute('aria-hidden', 'true');
         host.prepend(svg);
-        let canvas = null, f = null, entered = false;
+        let canvas = null, f = null, shut = null, wide = null, entered = false, apart = false;
         const call = (what, ...args) => tell('call', [id, what, args]);
         const size = () => {
             const W = host.clientWidth, H = host.clientHeight;
-            if (!W || !H || (f && f.W === W && f.H === H)) return;
+            if (!W || !H || (shut && shut.W === W && shut.H === H)) return;
             // On a phone what lies to the left of the stack is the margin, no more.
             const pad = labels.length ? Math.round(Math.min(W * 0.3, Math.max(0, host.getBoundingClientRect().left))) : 0;
-            f = fit(name, W, H, labels.length ? 112 : 0, pad);
-            canvas.style.width = `${W + pad}px`; canvas.style.left = `${-pad}px`;
+            shut = fit(name, W, H, labels.length ? 112 : 0, pad);
+            // Pulled apart, the stack may use the rest of its screen: down over the
+            // topics, which step aside, and up to the navbar where nothing is
+            // written over it.
+            const box = host.getBoundingClientRect(), stage = host.closest('.lp-stage').getBoundingClientRect();
+            const [above, below] = !labels.length ? [0, 0] : [
+                window.innerWidth > 900 ? Math.max(0, Math.round(box.top - stage.top - 64)) : 0, Math.max(0, Math.round(stage.bottom - box.bottom - 14))];
+            wide = labels.length ? openFit(shut, labels.length, 112, above, below) : null;
+            Object.assign(canvas.style, { width: `${W + pad}px`, left: `${-pad}px`, height: `${H + above + below}px`, top: `${-above}px` });
             svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-            labels.forEach((el, i) => { el.style.left = `${f.edge + 6}px`; el.style.top = `${spot(f, 0, 0, i * f.gap, 1, 0)[1]}px`; });
-            call('size', f, Math.min(window.devicePixelRatio || 1, 2));
+            labels.forEach((el) => { el.style.left = el.style.top = '0'; });
+            handle.spread(handle.apart);
+            call('size', shut, wide, above, below, Math.min(window.devicePixelRatio || 1, 2));
         };
         const handle = {
-            svg, yaw: REST,
+            svg, yaw: REST, apart: 0,
+            // The names keep level with their plates as these part.
+            spread(t) {
+                handle.apart = t;
+                f = t && wide ? between(shut, wide, t) : shut;
+                labels.forEach((el, i) => { el.style.transform = `translate(${(f.edge + 6).toFixed(1)}px, ${spot(f, 0, 0, i * f.gap, 1, 0)[1].toFixed(1)}px) translateY(-50%)`; });
+            },
+            explode(on) { apart = on; call('explode', on); },
             open(again) {
                 if (canvas) canvas.remove();
                 canvas = document.createElement('canvas');
@@ -1035,9 +1096,9 @@
                 host.prepend(canvas);
                 const c = worker ? canvas.transferControlToOffscreen() : canvas;
                 tell('add', [id, name, c], worker ? [c] : []);
-                f = null;
+                shut = null;
                 size();
-                if (again && entered) call('enter');
+                if (again && entered) { call('enter'); call('explode', apart); }
             },
             enter() { entered = true; call('enter'); },
             leanBy: (x) => call('leanBy', x),

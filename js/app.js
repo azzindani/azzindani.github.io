@@ -1352,6 +1352,9 @@ function setupLandingScenes() {
     });
 }
 
+const POINT = window.matchMedia('(hover: hover)').matches ? 'Point at' : 'Tap';
+const REST_SAY = `${POINT} a layer to lift it out.`;
+
 // The stack can be taken hold of. Drag it round; point at a layer, tap it or tab
 // to it, and it slides out and says what it does. The top layer changes every
 // few seconds, and to the domain of a topic being pointed at.
@@ -1359,16 +1362,17 @@ function setupLandingStack(host, scene) {
     const ticker = document.getElementById('lp-ticker'), say = document.getElementById('lp-layer-say');
     const names = [...host.querySelectorAll('.lp-layer-name')], stage = host.closest('.lp-stage');
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const rest = say.textContent;
+    const button = document.getElementById('lp-explode');
+    let open = false;
     let top = 0, out = -1, held = false, id = null, moved = 0, x = 0, trail = [];
 
-    const pick = (n) => {
-        if (n === out) return;
+    const pick = (n, again) => {
+        if (n === out && !again) return;
         out = n;
         scene.lift(n);
         names.forEach((el, k) => el.classList.toggle('is-out', k === n));
         const l = n < 3 ? LANDING_LAYERS[n] : { name: LANDING_DOMAINS[top].name, say: 'Learn what the records of this field mean.' };
-        say.textContent = l ? `${l.name}: ${l.say}` : rest;
+        say.textContent = l ? `${l.name}: ${l.say}` : open ? `Drag to turn it. ${POINT} a layer to see what it does.` : REST_SAY;
         say.classList.toggle('is-on', !!l);
     };
     const show = (n) => {
@@ -1379,6 +1383,25 @@ function setupLandingStack(host, scene) {
         names[3].firstElementChild.textContent = LANDING_DOMAINS[n].name;
     };
     host.dataset.domain = LANDING_DOMAINS[0].key;
+    // The exploded view: the plates part, and what stands on each comes away from
+    // it. It takes the room of the topics below, so those step aside until it is
+    // put back: by the button, by Escape, or by leaving the stage.
+    const explode = (on) => {
+        if (on === open) return;
+        open = on;
+        scene.explode(on);
+        stage.classList.toggle('is-open', on);
+        ticker.inert = on;
+        button.setAttribute('aria-pressed', on);
+        button.lastElementChild.textContent = on ? 'Put it together' : 'Take it apart';
+        pick(-1, true);
+    };
+    const flip = () => explode(!open);
+    const escape = (e) => { if (e.key === 'Escape' && open) explode(false); };
+    const left = new IntersectionObserver(([e]) => { if (!e.isIntersecting) explode(false); }, { threshold: 0.15 });
+    left.observe(stage);
+    button.addEventListener('click', flip);
+    window.addEventListener('keydown', escape);
     const at = (e) => {
         const el = e.target.closest('.lp-layer-name');
         if (el) return names.indexOf(el);
@@ -1388,17 +1411,17 @@ function setupLandingStack(host, scene) {
 
     // Dragging. A finger turns it sideways only; up and down is still the page.
     const down = (e) => {
-        if (id !== null || e.button || e.target.closest('.lp-layer-name') || at(e) < 0) return;
+        if (id !== null || e.button || e.target.closest('a, button') || at(e) < 0) return;
         id = e.pointerId; x = e.clientX; moved = 0; trail = [[e.timeStamp, x]];
         if (e.pointerType === 'mouse') e.preventDefault();
         scene.hold(true);
-        host.classList.add('is-held');
+        stage.classList.add('is-held');
     };
     const move = (e) => {
         if (id === null) {
             if (e.pointerType !== 'mouse' || !(e.target instanceof Element) || !stage.contains(e.target)) return;
-            const n = e.target.closest('.lp-ticker') ? -1 : at(e);
-            host.classList.toggle('is-over', n >= 0);
+            const n = e.target.closest('.lp-ticker, .lp-explode') ? -1 : at(e);
+            stage.classList.toggle('is-over', n >= 0);
             pick(n);
             return;
         }
@@ -1415,7 +1438,7 @@ function setupLandingStack(host, scene) {
     const end = (e) => {
         if (e.pointerId !== id) return;
         id = null;
-        host.classList.remove('is-held');
+        stage.classList.remove('is-held');
         const [a, z] = [trail[0], trail[trail.length - 1]];
         const live = moved >= 6 && a !== z && e.timeStamp - z[0] < 60 && z[0] > a[0];
         scene.hold(false, live ? -(z[1] - a[1]) / host.clientWidth * 3 / (z[0] - a[0]) * 16.667 : 0);
@@ -1427,10 +1450,10 @@ function setupLandingStack(host, scene) {
         if (e.pointerType === 'mouse' || !e.detail || e.target.closest('a')) return;
         const el = e.target.closest('.lp-layer-name');
         if (el) { const n = names.indexOf(el); pick(n === out ? -1 : n); }
-        else if (!host.contains(e.target)) pick(-1);
+        else if (!host.contains(e.target) && at(e) < 0) pick(-1);
     };
     const press = (e) => { if (!e.detail) { const n = names.indexOf(e.target.closest('.lp-layer-name')); if (n >= 0) pick(n === out ? -1 : n); } };
-    host.addEventListener('pointerdown', down);
+    stage.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
@@ -1451,11 +1474,13 @@ function setupLandingStack(host, scene) {
     ticker.addEventListener('pointerleave', leave);
     ticker.addEventListener('focusout', leave);
     const timer = calm ? 0 : setInterval(() => {
-        if (held || id !== null || out >= 0 || document.hidden || !stage.classList.contains('is-live')) return;
+        if (held || open || id !== null || out >= 0 || document.hidden || !stage.classList.contains('is-live')) return;
         show((top + 1) % LANDING_DOMAINS.length);
     }, 4200);
     return () => {
         clearInterval(timer);
+        left.disconnect();
+        window.removeEventListener('keydown', escape);
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', end);
         window.removeEventListener('pointercancel', end);
@@ -1615,7 +1640,9 @@ function renderLandingPage() {
                         <h2 class="reveal">The domain is the variable</h2>
                         <p class="lp-lead reveal">Every domain keeps part of the last one and rebuilds the rest.
                             Knowing which is which is the whole skill.</p>
-                        <p class="lp-layer-say reveal" id="lp-layer-say" aria-live="polite">${window.matchMedia('(hover: hover)').matches ? 'Point at' : 'Tap'} a layer to lift it out.</p>
+                        <p class="lp-layer-say reveal" id="lp-layer-say" aria-live="polite">${REST_SAY}</p>
+                        <button type="button" class="btn btn-secondary btn-sm lp-explode" id="lp-explode" aria-pressed="false">
+                            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.5 8 2.5l6 3-6 3zM2 10.5l6 3 6-3"/></svg><span>Take it apart</span></button>
                     </div>
                     ${LANDING_STACK}
                 </header>
@@ -1890,7 +1917,7 @@ function setupLandingPointer() {
     const onDown = (e) => { dx = e.clientX; dy = e.clientY; };
     const onClick = (e) => {
         if (!(e.target instanceof Element) || !e.target.closest('.landing')) return;
-        if (e.target.closest('a, button, input, label, .lp-beats-4, .lp-stack')) return;
+        if (e.target.closest('a, button, input, label, .lp-beats-4, .lp-stack, .is-over')) return;
         if (Math.abs(e.clientX - dx) + Math.abs(e.clientY - dy) > 6 || String(window.getSelection())) return;
         if (window.NeuralBG && window.NeuralBG.burst) window.NeuralBG.burst(e.clientX, e.clientY);
     };

@@ -3366,15 +3366,31 @@ body.cmd-open { overflow: hidden; }
     user-select: none;
     -webkit-user-select: none;
 }
-.lp-stack.is-over { cursor: grab; }
-.lp-stack.is-held { cursor: grabbing; }
+.is-over, .is-over .lp-stack { cursor: grab; }
+.is-held, .is-held .lp-stack { cursor: grabbing; }
+/* Pulled apart it runs on down over the topics, which step aside. */
+.lp-topics .lp-ticker { transition: opacity 0.35s ease 0.35s, visibility 0s 0.35s; }
+.lp-topics.is-open .lp-ticker { opacity: 0; visibility: hidden; transition: opacity 0.35s ease, visibility 0s 0.35s; }
+.lp-topics.is-open { touch-action: pan-y; }
+.lp-explode { margin-top: 16px; }
+/* On a short, narrow screen it sits on the kicker's line, where it costs no height. */
+@media (max-width: 900px) and (max-height: 760px) {
+    .lp-topics .lp-head { position: relative; }
+    .lp-explode { position: absolute; top: -9px; right: 0; margin: 0; }
+}
+@media (max-width: 420px) and (max-height: 760px) {
+    .lp-topics .lp-kicker::before { content: none; }
+    .lp-explode { padding: 7px 12px; }
+    .lp-explode svg { display: none; }
+}
+.lp-explode svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 /* Placed by the scene, level with its plate. */
 .lp-layer-name {
     position: absolute;
     left: calc(100% - var(--label) + 26px);
     top: 50%;
     padding: 0;
-    transform: translateY(-50%);
+    will-change: transform;
     text-align: left;
     font-size: 1.02rem;
     font-weight: 650;

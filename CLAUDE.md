@@ -933,8 +933,12 @@ the four ways of working (stage 6).
 - **It draws from a Worker**, the way the mesh does: the same file is both sides, and a
   worker that cannot load falls back to the page. On the page itself it was the one
   thing breaking 120Hz: main-thread time a frame at 4x CPU, 1440x900, pointer over
-  stage 4: **42.1ms on the page, 7.2 from the worker**, 2.8 with the old line drawings.
-  A scroll through the whole page costs what it did before (5.8 against 7.1).
+  stage 4: **42.1ms on the page, 7 to 9.5 from the worker**, 3 to 4 before there were
+  drawings; opening and closing the exploded view over and over, 6 to 7. A scroll
+  through the whole page costs what it did before (7.7-8.1 against 8.8).
+- **An error in the worker looks like nothing at all**: the page takes over and draws, at
+  one long frame's cost. It is logged as `landing-3d: ...`, and an e2e test fails if the
+  drawings have left the worker once all of them have been seen.
 - **Loaded after `load`, by the landing route only** (`LibLoader.loadScenes`). The page
   is complete without it: words, names and slider all work with the file blocked.
 
@@ -944,6 +948,12 @@ What can be done with them:
   the view it was drawn for), and slides out the plate pointed at, tapped or tabbed
   to. Pointing at a topic brings that topic's domain up. The plate under the pointer is
   worked out from where plates REST, or a plate sliding away hands over to the next.
+- **The exploded view** ("Take it apart", asked for as "explode view"): the plates part,
+  each comes away in its own sheets, and what stands on a plate lifts off part by part
+  (`SPREAD`, by how high each solid starts: `base`). `openFit` finds the widest gap the
+  screen allows. The canvas already reaches over the topics below, which step aside, so
+  opening resizes nothing. Closed by the button, Escape, or leaving the stage. A shadow
+  stays on its plate and moves sideways with the solid made right after it (`of`).
 - **The slider on stage 6** (`setupLandingSlider`) puts the stage's own question to the
   reader and lights the one of the four that fits; clicking one of the four moves it. It drags
   freely, but keys go to the next of the four. On a phone only the chosen one shows,

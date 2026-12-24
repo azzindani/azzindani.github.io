@@ -834,6 +834,51 @@ test('a layer of the stack answers the pointer and the keyboard', async ({ page 
     await expect(names.nth(3)).toContainText('Speech');
 });
 
+test('every drawing is drawn off the main thread, without an error', async ({ page }) => {
+    const errors = [];
+    page.on('console', m => { if (/landing-3d/.test(m.text())) errors.push(m.text()); });
+    await page.goto('/');
+    await expect(page.locator('.lp-dia canvas')).toHaveCount(7);
+    // The signals are placed by what the worker sends back, so they show it drew.
+    // Stage 2's third drawing is a connection gone quiet, and has none.
+    for (const [stage, sel, n] of [[2, '.lp-beats:not(.lp-beats-4) .lp-dia', 2], [6, '.lp-beats-4 .lp-dia', 4], [4, '.lp-stack', 1]]) {
+        await stageTo(page, stage);
+        await expect.poll(() => page.evaluate((q) => [...document.querySelectorAll(q)].filter(e => e.querySelector('svg .sig')).length, sel)).toBe(n);
+    }
+    await page.locator('#lp-explode').click();
+    await page.waitForTimeout(1200);
+    expect(await page.evaluate(() => window.Landing3D.thread)).toBe('worker');
+    expect(errors).toEqual([]);
+});
+
+test('the stack comes apart and goes back together', async ({ page }) => {
+    await drawInPage(page);
+    await page.goto('/');
+    await expect(page.locator('.lp-stack canvas')).toHaveCount(1);
+    await stageTo(page, 4);
+    const button = page.locator('#lp-explode'), ticker = page.locator('#lp-ticker');
+    // From the top name to the bottom one, which are level with their plates.
+    const tall = () => page.evaluate(() => {
+        const [a, , , d] = [...document.querySelectorAll('.lp-layer-name')].map(e => e.getBoundingClientRect().top);
+        return a - d;
+    });
+    await expect.poll(async () => (await inked(page, '.lp-stack canvas'))[0], { timeout: 8000 }).toBeGreaterThan(0.12);
+    const shut = await tall();
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(button).toHaveText('Put it together');
+    await expect(ticker).toBeHidden();
+    await expect.poll(tall).toBeGreaterThan(shut * 1.35);
+    await page.keyboard.press('Escape');
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(ticker).toBeVisible();
+    await expect.poll(async () => Math.round(await tall() - shut)).toBe(0);
+    // Leaving the stage puts it back by itself.
+    await button.click();
+    await stageTo(page, 7);
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('the slider picks which of the four fits, by hand, key or click', async ({ page }) => {
     await page.goto('/');
     await stageTo(page, 6);
