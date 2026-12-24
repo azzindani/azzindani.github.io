@@ -2,6 +2,13 @@
 const { test, expect } = require('@playwright/test');
 const { installFixtures, FIXTURE_SLUG } = require('../fixtures/install');
 
+// Draw the mesh on the main thread with the 2D painter, so a test can read its
+// pixels back whatever graphics card the machine running it has.
+const drawInPage = (page) => page.addInitScript(() => {
+    delete HTMLCanvasElement.prototype.transferControlToOffscreen;
+    delete window.WebGL2RenderingContext;
+});
+
 test('feed loads and shows posts', async ({ page }) => {
     await page.goto('/#/projects');
     await expect(page).toHaveTitle(/Azzindani/);
@@ -407,7 +414,7 @@ test('the mesh draws from a worker where OffscreenCanvas allows it', async ({ pa
 test('the mesh falls back to the main thread and still paints', async ({ page }) => {
     // A browser without transferControlToOffscreen must get the same mesh,
     // drawn where it always was.
-    await page.addInitScript(() => { delete HTMLCanvasElement.prototype.transferControlToOffscreen; });
+    await drawInPage(page);
     await page.goto('/');
     await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.thread);
     expect(await page.evaluate(() => window.NeuralBG.thread)).toBe('main');
@@ -425,7 +432,7 @@ test('a figure still forms under reduced motion', async ({ page }) => {
     // It never did: the shape only switched while the ease was in flight, and
     // reduced motion has no ease. Drawn on the main thread so it can be read.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.addInitScript(() => { delete HTMLCanvasElement.prototype.transferControlToOffscreen; });
+    await drawInPage(page);
     await page.goto('/');
     await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.thread);
     await page.evaluate(() => {
@@ -444,10 +451,58 @@ test('a figure still forms under reduced motion', async ({ page }) => {
     }, null, { timeout: 8000 });
 });
 
+// The WebGL painter turns software renderers away, and CI only has one, so it
+// is let in here: the shaders have to compile and something has to be drawn.
+const allowSoftwareGL = async (page, edit = (js) => js) => {
+    await page.addInitScript(() => { delete HTMLCanvasElement.prototype.transferControlToOffscreen; });
+    await page.route(/neural-bg\.js/, async (route) => {
+        const js = await (await route.fetch()).text();
+        await route.fulfill({
+            contentType: 'text/javascript',
+            body: edit(js.replace('|| softwareGL()', '').replace('stencil: false,', 'stencil: false, preserveDrawingBuffer: true,')),
+        });
+    });
+    await page.goto('/');
+    await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.thread);
+};
+const litPixels = (page) => page.evaluate(() => {
+    const c = document.getElementById('neural-bg'), k = document.createElement('canvas');
+    k.width = c.width; k.height = c.height;
+    const x = k.getContext('2d');
+    x.drawImage(c, 0, 0);
+    const d = x.getImageData(0, 0, k.width, k.height).data;
+    let lit = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 8) lit++;
+    return lit;
+});
+
+test('the WebGL painter draws, and comes back after losing its context', async ({ page }) => {
+    await allowSoftwareGL(page);
+    test.skip(await page.evaluate(() => !document.createElement('canvas').getContext('webgl2')), 'no WebGL2 here');
+    expect(await page.evaluate(() => window.NeuralBG.painter)).toBe('webgl');
+    await expect.poll(() => litPixels(page)).toBeGreaterThan(5000);
+    await page.evaluate(async () => {
+        const c = document.getElementById('neural-bg');
+        const ext = c.getContext('webgl2').getExtension('WEBGL_lose_context');
+        const gone = new Promise(r => c.addEventListener('webglcontextlost', r, { once: true }));
+        ext.loseContext();
+        await gone;
+        await new Promise(r => setTimeout(r, 50));
+        ext.restoreContext();
+    });
+    await expect.poll(() => litPixels(page)).toBeGreaterThan(5000);
+});
+
+test('a WebGL painter that cannot start hands over to the 2D one', async ({ page }) => {
+    await allowSoftwareGL(page, (js) => js.replace('float kind = v_k.w, cov;', 'nonsense'));
+    expect(await page.evaluate(() => window.NeuralBG.painter)).toBe('2d');
+    await expect.poll(() => litPixels(page)).toBeGreaterThan(5000);
+});
+
 test('a figure stops turning once its stage is at rest', async ({ page }) => {
     // It turns in with the scroll and then holds: only the cells and the
     // signals still move. Drawn on the main thread so it can be read.
-    await page.addInitScript(() => { delete HTMLCanvasElement.prototype.transferControlToOffscreen; });
+    await drawInPage(page);
     await page.goto('/');
     await page.waitForFunction(() => window.NeuralBG && window.NeuralBG.thread);
     await page.evaluate(() => {

@@ -1675,7 +1675,7 @@ Most Android phones refresh at 90-120Hz, so rAF asks for a frame every 8-11ms
 and a frame that runs slightly long is shown twice while its neighbours are
 shown once. That was the residual "slight jitter" on Android after the wiring
 fix. `paceSkip` / `paceVerdict` in `animate` draw on every k-th vsync: the
-display interval is the shortest gap rAF delivers, k starts at 1, steps up when
+display interval is a low percentile of the gaps rAF delivers, k starts at 1, steps up when
 more than a fifth of a 24-frame window lands late (120 -> 60 -> 40 -> 30fps on
 a 120Hz phone; never below ~30), and steps back down after a clean run, with
 the wait doubling each time a step down fails. Every update takes `dt` from
@@ -1847,6 +1847,44 @@ and frames over 50ms 52 -> 11 at 1440x900; on a 390x844 phone, p90 16.7ms and
 none over 50ms. A static `filter: blur()` on the scrim is fine — it blurs the
 element's own unchanging content and rasterises once. A *backdrop* filter over
 the mesh re-runs every frame.
+
+### Performance: the graphics-card painter
+
+**Where there is a graphics card, the mesh is drawn with WebGL2, one draw call a
+frame** (`createGLPainter`). A frame is ~3,000 strokes and fills, and a 2D canvas
+takes them one at a time; that was the whole cost of it. The painter answers the
+handful of 2D-context calls the engine makes, so **the drawing code is written
+once and does not know which painter it has.** `window.NeuralBG.painter` says.
+
+- **Same picture.** One frozen frame through both painters, five stages, dark,
+  1440x900 dpr 2: total ink within 1.5%, mean difference 0.9-2.3 levels of 255
+  over lit pixels. Edges are worked out per fragment as pixel coverage, so a
+  line thinner than a pixel fades exactly as the 2D canvas fades it.
+- **Engine time per frame 3.2-5.1ms -> 1.2-1.9ms**, and the painting behind it
+  leaves the CPU altogether.
+- **It refuses software WebGL** (`softwareGL`, by the renderer's name), which is
+  slower than the 2D canvas: 67ms between frames here against 33-50.
+  `failIfMajorPerformanceCaveat` does not do this; Chrome hands SwiftShader over
+  with it set. So this sandbox and CI draw in 2D; two e2e tests let the
+  software one in to check that it draws, survives a lost context, and hands
+  over to 2D when it cannot start.
+- **A new drawing call must exist in the painter too.** It knows moveTo, lineTo,
+  arc (full circles), closePath, fill, stroke, a two-stop radial gradient used at
+  once, and digits. A filled path is a 3-point spike or a polygon star-shaped
+  about its centre. No curves, no clip, no other text.
+- **120fps cannot be measured here.** With drawing switched off entirely, a
+  full-size canvas still presents at only 11-26fps in this container. Say so
+  rather than quoting its numbers; check on a real screen.
+
+**Everything per-frame counts `dt`, because 120Hz screens exist.** Signal spawn
+rate, trail length, the arrival pulse and the number bubbles' slowdown did not,
+so a faster screen got twice the signals on half the trails. `tick` is time in
+60ths of a second, not a frame count.
+
+**The display interval is the tenth percentile of the last 60 gaps**, not the
+shortest one ever. One odd gap passed for a faster screen, and a 60Hz display
+was paced down to 30fps for seconds. A unit test runs the pacing code against
+simulated screens.
 
 ### Performance: the LOAD path, which is a separate problem
 

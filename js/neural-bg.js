@@ -17,6 +17,338 @@
 // the mono font) arrives in ENV, and later changes arrive through its API.
 const IN_WORKER = typeof document === 'undefined';
 
+// Whether WebGL here is a processor pretending to be a graphics card. Asked on a
+// throwaway canvas, because a canvas that has given out one kind of context can
+// never give another. failIfMajorPerformanceCaveat is meant to answer this and
+// does not: Chrome hands over SwiftShader with it set.
+function softwareGL() {
+    const c = typeof OffscreenCanvas !== 'undefined'
+        ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+    const gl = c.getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+    if (!gl) return true;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+}
+
+// ── The graphics-card painter ──
+//
+// A frame of the mesh is 3,000-odd separate strokes and fills, and a 2D canvas
+// takes them one at a time: that, not the engine, was the whole cost of a
+// frame. This is the handful of 2D-context calls the engine makes, answered
+// with WebGL2 instead: every shape is written into one buffer and the frame
+// goes out as ONE draw call, in the order it was drawn. The drawing code below
+// does not know which painter it has, so there is one picture to keep, not two.
+//
+// Every shape is a quad whose fragment works out its own coverage, so edges are
+// as smooth as the 2D canvas's and a line thinner than a pixel fades the same
+// way. Five kinds, told apart by i_k.w:
+//   0 segment  p = ends, k = half width at either end, bit 1/2 = round cap
+//   1 disc     p.xy = centre, k.x = radius, colour runs centre -> edge
+//   2 ring     p.xy = centre, k.x = radius, k.y = half width
+//   3 wedge    centre k.xy to edge p.xy-p.zw: a polygon is one per side,
+//              colour runs from the centre over radius k.z
+//   4 glyph    p = centre and size, k.xy = its place in the atlas
+//
+// Returns null where there is no WebGL2 or only a software one, which would be
+// slower than the 2D canvas it stands in for; the engine then asks for '2d'.
+function createGLPainter(canvas) {
+    if (typeof WebGL2RenderingContext === 'undefined' || softwareGL()) return null;
+    const gl = canvas.getContext('webgl2', {
+        alpha: true, premultipliedAlpha: true, antialias: false,
+        depth: false, stencil: false,
+    });
+    if (!gl) return null;
+
+    const VERT = `#version 300 es
+    precision highp float;
+    layout(location=0) in vec2 corner;
+    layout(location=1) in vec4 i_p;
+    layout(location=2) in vec4 i_k;
+    layout(location=3) in vec4 i_c0;
+    layout(location=4) in vec4 i_c1;
+    uniform vec2 u_size;
+    uniform float u_dpr;
+    out vec2 v_q;
+    flat out vec4 v_k;
+    flat out vec4 v_e;
+    flat out vec4 v_c0;
+    flat out vec4 v_c1;
+    void main() {
+        vec4 p = i_p * u_dpr;
+        vec4 k = i_k;
+        float kind = k.w;
+        vec2 at;
+        v_c0 = i_c0; v_c1 = i_c1; v_e = vec4(0.0);
+        if (kind < 0.5) {
+            vec2 d = p.zw - p.xy;
+            float len = max(length(d), 1e-4);
+            vec2 u = d / len;
+            k.xy *= u_dpr;
+            float pad = max(k.x, k.y) + 1.0;
+            v_q = vec2(mix(-pad, len + pad, corner.x), mix(-pad, pad, corner.y));
+            at = p.xy + u * v_q.x + vec2(-u.y, u.x) * v_q.y;
+            v_e.x = len;
+        } else if (kind < 2.5) {
+            k.xy *= u_dpr;
+            float pad = k.x + (kind > 1.5 ? k.y : 0.0) + 1.0;
+            v_q = (corner * 2.0 - 1.0) * pad;
+            at = p.xy + v_q;
+        } else if (kind < 3.5) {
+            // Two corners on the centre, two pushed a pixel past the side, so
+            // neighbouring wedges share an edge exactly and only the outline
+            // is feathered.
+            vec2 c = k.xy * u_dpr;
+            vec2 e = corner.x < 0.5 ? p.xy : p.zw;
+            vec2 o = e - c;
+            at = corner.y < 0.5 ? c : e + o / max(length(o), 1e-4) * 1.5;
+            vec2 d = p.zw - p.xy;
+            vec2 n = vec2(-d.y, d.x) / max(length(d), 1e-4);
+            if (dot(c - p.xy, n) < 0.0) n = -n;
+            v_q = at - c;
+            v_e = vec4(n, dot(c - p.xy, n), 0.0);
+            k.z *= u_dpr;
+        } else {
+            at = p.xy + (corner - 0.5) * p.zw;
+            v_q = vec2(k.x + corner.x * k.z, corner.y);
+        }
+        v_k = k;
+        gl_Position = vec4(at.x / u_size.x * 2.0 - 1.0, 1.0 - at.y / u_size.y * 2.0, 0.0, 1.0);
+    }`;
+    const FRAG = `#version 300 es
+    precision highp float;
+    in vec2 v_q;
+    flat in vec4 v_k;
+    flat in vec4 v_e;
+    flat in vec4 v_c0;
+    flat in vec4 v_c1;
+    uniform sampler2D u_glyphs;
+    out vec4 o;
+    // How much of a pixel centred at x lies inside [lo, hi].
+    float span(float x, float lo, float hi) {
+        return clamp(min(x + 0.5, hi) - max(x - 0.5, lo), 0.0, 1.0);
+    }
+    void main() {
+        float kind = v_k.w, cov;
+        vec4 c = v_c0;
+        if (kind < 0.5) {
+            float len = v_e.x, t = v_q.x, caps = v_k.z;
+            float w = mix(v_k.x, v_k.y, clamp(t / len, 0.0, 1.0));
+            float over = t < 0.0 ? -t : max(t - len, 0.0);
+            bool rounded = t < 0.0 ? mod(caps, 2.0) > 0.5 : caps > 1.5;
+            if (over > 0.0 && rounded) {
+                cov = span(length(vec2(over, v_q.y)), -w, w);
+            } else {
+                float lo = mod(caps, 2.0) > 0.5 ? -2.0 : 0.0;
+                float hi = caps > 1.5 ? len + 2.0 : len;
+                cov = span(v_q.y, -w, w) * span(t, lo, hi);
+            }
+        } else if (kind < 1.5) {
+            float r = length(v_q);
+            cov = min(clamp(v_k.x - r + 0.5, 0.0, 1.0), 3.1416 * v_k.x * v_k.x);
+            c = mix(v_c0, v_c1, clamp(r / v_k.x, 0.0, 1.0));
+        } else if (kind < 2.5) {
+            cov = span(length(v_q) - v_k.x, -v_k.y, v_k.y);
+        } else if (kind < 3.5) {
+            cov = clamp(dot(v_q, v_e.xy) + v_e.z + 0.5, 0.0, 1.0);
+            c = mix(v_c0, v_c1, clamp(length(v_q) / v_k.z, 0.0, 1.0));
+        } else {
+            cov = texture(u_glyphs, v_q).a;
+        }
+        float a = c.a * cov;
+        o = vec4(c.rgb * a, a);
+    }`;
+
+    const FLOATS = 10;                      // p, k, then two packed colours
+    let cap = 8192, count = 0;
+    let f32 = new Float32Array(cap * FLOATS), u32 = new Uint32Array(f32.buffer);
+    let program = null, buffer = null, uSize, uDpr, texture = null;
+    let lost = false, ratio = 1;
+
+    function setup() {
+        const shader = (type, src) => {
+            const s = gl.createShader(type);
+            gl.shaderSource(s, src);
+            gl.compileShader(s);
+            return s;
+        };
+        program = gl.createProgram();
+        gl.attachShader(program, shader(gl.VERTEX_SHADER, VERT));
+        gl.attachShader(program, shader(gl.FRAGMENT_SHADER, FRAG));
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
+        gl.useProgram(program);
+        uSize = gl.getUniformLocation(program, 'u_size');
+        uDpr = gl.getUniformLocation(program, 'u_dpr');
+        gl.bindVertexArray(gl.createVertexArray());
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        buffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        const at = (loc, size, type, norm, off) => {
+            gl.enableVertexAttribArray(loc);
+            gl.vertexAttribPointer(loc, size, type, norm, FLOATS * 4, off);
+            gl.vertexAttribDivisor(loc, 1);
+        };
+        at(1, 4, gl.FLOAT, false, 0);
+        at(2, 4, gl.FLOAT, false, 16);
+        at(3, 4, gl.UNSIGNED_BYTE, true, 32);
+        at(4, 4, gl.UNSIGNED_BYTE, true, 36);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.clearColor(0, 0, 0, 0);
+        texture = null;
+        return true;
+    }
+
+    // ── Glyphs: the numbers a firing cell prints ──
+    const CHARS = '0123456789.−';          // a real minus sign, see randomFloatText
+    const CELL_W = 9, CELL_H = 16;          // CSS px, roomy for an 11px mono digit
+    let advance = 6.6;
+    function buildGlyphs() {
+        const c = typeof OffscreenCanvas !== 'undefined'
+            ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+        c.width = Math.ceil(CELL_W * CHARS.length * ratio);
+        c.height = Math.ceil(CELL_H * ratio);
+        const g = c.getContext('2d');
+        g.setTransform(c.width / (CELL_W * CHARS.length), 0, 0, c.height / CELL_H, 0, 0);
+        g.font = painter.font;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = '#fff';
+        advance = g.measureText('0').width;
+        for (let i = 0; i < CHARS.length; i++) g.fillText(CHARS[i], (i + 0.5) * CELL_W, CELL_H / 2);
+        texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+
+    function put(x0, y0, x1, y1, a, b, c, kind, c0, c1) {
+        if (count === cap) {
+            cap *= 2;
+            const next = new Float32Array(cap * FLOATS);
+            next.set(f32);
+            f32 = next; u32 = new Uint32Array(f32.buffer);
+        }
+        const o = count++ * FLOATS;
+        f32[o] = x0; f32[o + 1] = y0; f32[o + 2] = x1; f32[o + 3] = y1;
+        f32[o + 4] = a; f32[o + 5] = b; f32[o + 6] = c; f32[o + 7] = kind;
+        u32[o + 8] = c0; u32[o + 9] = c1;
+    }
+
+    // The current path: points in pts, a start index per subpath, circles apart.
+    let pts = [], subs = [], arcs = [], closed = false;
+    // One gradient at a time is all the engine ever holds.
+    const grad = {
+        x: 0, y: 0, r: 1, c0: 0, c1: 0,
+        addColorStop(at, color) { if (at < 0.5) this.c0 = color; else this.c1 = color; },
+    };
+
+    const painter = {
+        // Colours are packed numbers here, not CSS strings: nothing to parse.
+        color(c, a) {
+            const v = a <= 0 ? 0 : a >= 1 ? 255 : (a * 255 + 0.5) | 0;
+            return ((v << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0;
+        },
+        fillStyle: 0, strokeStyle: 0, lineWidth: 1, font: '11px monospace',
+        lineCap: 'round', textAlign: 'center', textBaseline: 'middle',
+        setTransform(scale) { if (scale !== ratio) { ratio = scale; texture = null; } },
+        clearRect() { count = 0; },
+        beginPath() { pts.length = subs.length = arcs.length = 0; closed = false; },
+        moveTo(x, y) { subs.push(pts.length); pts.push(x, y); },
+        lineTo(x, y) { pts.push(x, y); },
+        closePath() { closed = true; },
+        arc(x, y, r) { arcs.push(x, y, r); },
+        createRadialGradient(x, y, r0, x1, y1, r) {
+            grad.x = x; grad.y = y; grad.r = r;
+            return grad;
+        },
+        stroke() {
+            const c = painter.strokeStyle, hw = painter.lineWidth / 2;
+            for (let i = 0; i < arcs.length; i += 3) {
+                put(arcs[i], arcs[i + 1], 0, 0, arcs[i + 2], hw, 0, 2, c, c);
+            }
+            for (let s = 0; s < subs.length; s++) {
+                const from = subs[s], to = s + 1 < subs.length ? subs[s + 1] : pts.length;
+                const last = to - 4;
+                for (let i = from; i <= last; i += 2) {
+                    // Round where the line ends, flat where it carries on: two
+                    // round caps on one joint would paint it twice.
+                    const caps = closed ? 0 : (i === from ? 1 : 0) + (i === last ? 2 : 0);
+                    put(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], hw, hw, caps, 0, c, c);
+                }
+                if (closed) put(pts[to - 2], pts[to - 1], pts[from], pts[from + 1], hw, hw, 0, 0, c, c);
+            }
+        },
+        fill() {
+            const g = painter.fillStyle === grad;
+            const c0 = g ? grad.c0 : painter.fillStyle, c1 = g ? grad.c1 : c0;
+            for (let i = 0; i < arcs.length; i += 3) {
+                put(arcs[i], arcs[i + 1], 0, 0, arcs[i + 2], 0, 0, 1, c0, c1);
+            }
+            const n = pts.length;
+            if (n === 6) {
+                // A neurite: a spike from its base to a point.
+                const w = Math.hypot(pts[4] - pts[0], pts[5] - pts[1]) / 2;
+                put((pts[0] + pts[4]) / 2, (pts[1] + pts[5]) / 2, pts[2], pts[3], w, 0, 0, 0, c0, c0);
+            } else if (n > 6) {
+                // A cell body: star-shaped about its centre, so one wedge a side.
+                let x = grad.x, y = grad.y;
+                if (!g) {
+                    x = y = 0;
+                    for (let i = 0; i < n; i += 2) { x += pts[i]; y += pts[i + 1]; }
+                    x /= n / 2; y /= n / 2;
+                }
+                for (let i = 0; i < n; i += 2) {
+                    const j = (i + 2) % n;
+                    put(pts[i], pts[i + 1], pts[j], pts[j + 1], x, y, g ? grad.r : 1, 3, c0, c1);
+                }
+            }
+        },
+        fillText(text, x, y) {
+            if (!texture) { if (lost) return; buildGlyphs(); }
+            const x0 = x - (text.length - 1) * advance / 2;
+            for (let i = 0; i < text.length; i++) {
+                const at = CHARS.indexOf(text[i]);
+                if (at < 0) continue;
+                put(x0 + i * advance, y, CELL_W, CELL_H,
+                    at / CHARS.length, 0, 1 / CHARS.length, 4, painter.fillStyle, 0);
+            }
+        },
+        // The end of a frame: everything above, in one call.
+        flush() {
+            if (lost) return;
+            gl.viewport(0, 0, canvas.width, canvas.height);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            if (!count) return;
+            gl.uniform2f(uSize, canvas.width, canvas.height);
+            gl.uniform1f(uDpr, ratio);
+            gl.bufferData(gl.ARRAY_BUFFER, f32.subarray(0, count * FLOATS), gl.STREAM_DRAW);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+        },
+    };
+
+    // The driver can take the context away (a GPU reset, too many tabs). Asking
+    // for it back means the mesh returns by itself on the next frame.
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => {
+        lost = !setup();
+        if (!lost && painter.onrestore) painter.onrestore();
+    });
+    // A driver that cannot build the program leaves a blank canvas and nothing
+    // to fall back to: the context is already taken. The bootstrap swaps in a
+    // fresh canvas on a throw, and is told to stay with 2D.
+    if (!setup()) throw new Error('mesh: webgl setup failed');
+    return painter;
+}
+
 function createEngine(ENV) {
     const CFG = {
         // Stimulus (poke / focus): how far from the pointer a cell answers,
@@ -1317,7 +1649,7 @@ function createEngine(ENV) {
 
     let canvas, ctx, W, H, dpr;
     let neurons = [], connections = [], signals = [], numberBubbles = [];
-    let frameCount = 0, lastTime = 0, paused = false;
+    let tick = 0, lastTime = 0, paused = false;
     // The mesh ANIMATES on the landing route only. Everywhere else it is a
     // static texture behind body text.
     //
@@ -1422,7 +1754,12 @@ function createEngine(ENV) {
         return { sx: x * s + W / 2, sy: y * s + H / 2, s };
     }
 
-    function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+    // A colour in whichever form the painter takes: packed for the graphics
+    // card, a CSS string for a 2D canvas.
+    let glPaint = null;
+    function rgba(c, a) {
+        return glPaint ? glPaint.color(c, a) : `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+    }
 
     // Glowing tissue has a dark page to bloom against; on white it washes
     // out, so the light theme needs the points carrying more of it.
@@ -1651,7 +1988,10 @@ function createEngine(ENV) {
     function init() {
         canvas = ENV.canvas;
         if (!canvas) return;
-        ctx = canvas.getContext('2d');
+        glPaint = ENV.no3d ? null : createGLPainter(canvas);
+        ctx = glPaint || canvas.getContext('2d');
+        // An idle canvas has no next frame to come back on.
+        if (glPaint) glPaint.onrestore = () => { if (!active) render(performance.now()); };
         dpr = renderScale();
 
         resize(ENV.width, ENV.height, ENV.deviceRatio);
@@ -2519,6 +2859,16 @@ function createEngine(ENV) {
         }
     }
 
+    // A trail keeps one point per 60th of a second, not per frame, or it would be
+    // half as long on a 120Hz screen. Between those the newest point moves.
+    function pushTrail(sig, p) {
+        const t = sig.trail;
+        if (t.length > 1 && tick - sig.trailAt < 0.9) { t[t.length - 1] = p; return; }
+        sig.trailAt = tick;
+        t.push(p);
+        if (t.length > CFG.TRAIL_LENGTH) t.shift();
+    }
+
     function updateSignals(dt) {
         // Advance existing
         for (let k = signals.length - 1; k >= 0; k--) {
@@ -2529,12 +2879,11 @@ function createEngine(ENV) {
             const a = neurons[sig.fromIdx], b = neurons[sig.toIdx];
             if (a && b && !sig.path) {           // a route's trail is screen-space, kept by the draw
                 const t = sig.progress;
-                sig.trail.push({
+                pushTrail(sig, {
                     x: a.wx + (b.wx - a.wx) * t,
                     y: a.wy + (b.wy - a.wy) * t,
                     z: a.wz + (b.wz - a.wz) * t,
                 });
-                if (sig.trail.length > CFG.TRAIL_LENGTH) sig.trail.shift();
             }
 
             if (signals[k].progress >= 1) {
@@ -2569,7 +2918,7 @@ function createEngine(ENV) {
         // Spawn new signals
         const sigCap = Math.round(CFG.MAX_SIGNALS * sigMaxMul);
         if (connections.length > 0 && signals.length < sigCap) {
-            const rate = CFG.SIGNAL_SPAWN_RATE * sigSpawnMul / 60;
+            const rate = CFG.SIGNAL_SPAWN_RATE * sigSpawnMul * dt / 60;
             for (const conn of connections) {
                 if (Math.random() < rate) {
                     // Don't fire down a wire whose endpoints are fading out.
@@ -2616,7 +2965,7 @@ function createEngine(ENV) {
     function fireFrom(i, max) {
         const n = neurons[i];
         if (!n || n.presence < CFG.PRESENCE_CONNECT_MIN) return;
-        n.pulseUntil = frameCount + CFG.ARRIVAL_PULSE_FRAMES;
+        n.pulseUntil = tick + CFG.ARRIVAL_PULSE_FRAMES;
         // Over the ambient cap, or a busy figure would answer the page with
         // nothing; bounded, so a pointer cannot flood it.
         const cap = Math.round(CFG.MAX_SIGNALS * sigMaxMul) + CFG.STIM_EXTRA;
@@ -2721,7 +3070,7 @@ function createEngine(ENV) {
     function triggerArrival(idx) {
         const n = neurons[idx];
         if (!n) return;
-        n.pulseUntil = frameCount + CFG.ARRIVAL_PULSE_FRAMES;
+        n.pulseUntil = tick + CFG.ARRIVAL_PULSE_FRAMES;
         // ~70% of arrivals show a floating number — sparse enough to feel alive,
         // not noisy. Skipped entirely under reduced motion.
         if (!reducedMotion && Math.random() < 0.7) spawnNumberBubble(idx);
@@ -2892,7 +3241,7 @@ function createEngine(ENV) {
             b.y += b.vy * dt;
             b.age += dt;
             // Decelerate and fade over time
-            b.vy *= 0.985;
+            b.vy *= Math.pow(0.985, dt);
             if (b.age >= b.maxAge) numberBubbles.splice(k, 1);
         }
     }
@@ -3087,8 +3436,7 @@ function createEngine(ENV) {
                 // its trail recorded here rather than in world space.
                 if (!junctionsPlaced || !routePoint(sig.path, t, routeScratch)) continue;
                 px = routeScratch.x; py = routeScratch.y; ps = 1;
-                sig.trail.push({ x: px, y: py, screen: true });
-                if (sig.trail.length > CFG.TRAIL_LENGTH) sig.trail.shift();
+                pushTrail(sig, { x: px, y: py, screen: true });
             } else {
                 const sx = a.wx + (b.wx - a.wx) * t;
                 const sy = a.wy + (b.wy - a.wy) * t;
@@ -3158,8 +3506,8 @@ function createEngine(ENV) {
             let pulse = 1 + Math.sin(n.pulsePhase) * 0.08;
             // Arrival burst: brief expand + flash when a signal hits this neuron.
             let arrival = 0;
-            if (n.pulseUntil && frameCount < n.pulseUntil) {
-                const left = (n.pulseUntil - frameCount) / CFG.ARRIVAL_PULSE_FRAMES;
+            if (n.pulseUntil && tick < n.pulseUntil) {
+                const left = (n.pulseUntil - tick) / CFG.ARRIVAL_PULSE_FRAMES;
                 arrival = left;
                 pulse += 0.6 * left;
             }
@@ -3219,6 +3567,7 @@ function createEngine(ENV) {
         }
         ctx.textAlign = 'start';
         ctx.textBaseline = 'alphabetic';
+        if (glPaint) glPaint.flush();
     }
 
     // ── AI neuron drawing — hexagons & nested hexagons ──
@@ -3532,6 +3881,8 @@ function createEngine(ENV) {
     // Motion is unaffected: every update takes dt from the frames actually
     // drawn, so a skipped vsync changes the sampling, never the speed.
     let vsync = 16.667;          // estimated display interval, ms
+    const gaps = new Float32Array(60);   // the last 60 rAF intervals
+    let gapAt = 0;
     let lastRaf = 0;             // previous rAF callback, drawn or skipped
     let paceK = 1;               // draw every paceK-th vsync
     let paceDrawn = 0, paceLate = 0, paceClean = 0;
@@ -3548,9 +3899,15 @@ function createEngine(ENV) {
     function paceSkip(now) {
         const raw = lastRaf ? now - lastRaf : 0;
         lastRaf = now;
-        // The display interval is the SHORTEST gap rAF ever delivers; it
-        // creeps up slowly so a refresh-rate change is followed, not ignored.
-        if (raw > 4 && raw < 50) vsync = raw < vsync ? raw : vsync + (raw - vsync) * 0.002;
+        // The display interval is a SHORT gap, but not the shortest: that was
+        // the first version, and a single odd one (a late callback, then one on
+        // time) passed for a faster screen. Every frame then counted as late,
+        // and a 60Hz display was paced down to 30fps for seconds with nothing
+        // wrong. The tenth percentile of the last 60 needs six of them to agree.
+        if (raw > 3 && raw < 50) {
+            gaps[gapAt++ % 60] = raw;
+            if (gapAt >= 60 && gapAt % 30 === 0) vsync = Float32Array.from(gaps).sort()[6];
+        }
         if (!lastTime || warmupFrames > 0) return false;
         return now - lastTime < paceK * vsync - vsync * 0.5;
     }
@@ -3641,7 +3998,7 @@ function createEngine(ENV) {
         // Reduced-motion users get a (mostly) static frame: no drift, slow signals.
         if (!reducedMotion) updateNeurons(dt);
 
-        frameCount++;
+        tick += dt;
         connClock += dt;
         if (connClock >= CFG.CONN_RECALC_INTERVAL || formEdges !== wiredEdges) {
             connClock = 0;
@@ -3700,6 +4057,7 @@ function createEngine(ENV) {
             if (!active) render(performance.now());
         },
         phaseCount: PHASE_STOPS.length,
+        painter() { return glPaint ? 'webgl' : '2d'; },
     };
 }
 
@@ -3732,7 +4090,7 @@ if (IN_WORKER) {
             m.env.canvas = m.canvas;
             engine = createEngine(m.env);
             engine.init();
-            self.postMessage({ type: 'ready', phaseCount: engine.phaseCount });
+            self.postMessage({ type: 'ready', phaseCount: engine.phaseCount, painter: engine.painter() });
             return;
         }
         if (!engine) return;
@@ -3799,6 +4157,9 @@ function viewportSize() {
     return { w: stableW, h: stableH };
 }
 
+// Set once a graphics-card painter has failed to start; see worker.onerror.
+let no3d = false;
+
 // Everything the engine used to read from window and document, read once.
 function environment() {
     const size = viewportSize();
@@ -3809,6 +4170,7 @@ function environment() {
         isMobile: window.matchMedia('(max-width: 768px)').matches,
         reducedMotion,
         dark: isDarkTheme(),
+        no3d,
         monoFamily: (getComputedStyle(document.documentElement)
             .getPropertyValue('--font-mono') || 'monospace').trim(),
     };
@@ -3838,11 +4200,22 @@ function markReady() { document.documentElement.classList.add('mesh-ready'); }
 function startOnMainThread(el) {
     const env = environment();
     env.canvas = el;
-    const engine = createEngine(env);
-    engine.init();
+    let engine = createEngine(env);
+    try { engine.init(); }
+    catch (err) {
+        // The painter took the canvas and could not start: a fresh one, in 2D.
+        if (no3d) throw err;
+        no3d = true;
+        const fresh = el.cloneNode(false);
+        el.replaceWith(fresh);
+        env.canvas = fresh; env.no3d = true;
+        engine = createEngine(env);
+        engine.init();
+    }
     if (wanted.phase) engine.setPhase(wanted.phase);
     engine.setActive(wanted.active);
     api.phaseCount = engine.phaseCount;
+    api.painter = engine.painter();
     api.thread = 'main';
     markReady();
     return engine;
@@ -3857,7 +4230,7 @@ function startInWorker(el) {
     let ready = false;
     worker.onmessage = (e) => {
         if (e.data && e.data.type === 'ready') {
-            ready = true; api.phaseCount = e.data.phaseCount; markReady();
+            ready = true; api.phaseCount = e.data.phaseCount; api.painter = e.data.painter; markReady();
         }
     };
     // A worker that fails to START (blocked, 404, a throw during init) has
@@ -3871,6 +4244,7 @@ function startInWorker(el) {
         const fresh = el.cloneNode(false);
         el.replaceWith(fresh);
         sizeElement(fresh);
+        no3d = true;
         backend = startOnMainThread(fresh);
     };
     api.thread = 'worker';
@@ -3942,6 +4316,8 @@ const api = window.NeuralBG = {
     reducedMotion,
     // 'worker' or 'main' — which thread is drawing. For diagnostics and tests.
     thread: null,
+    // 'webgl' or '2d' — which painter it has. Also for diagnostics and tests.
+    painter: null,
 };
 
 if (document.readyState === 'loading') {

@@ -24,3 +24,36 @@ describe('figure meshes', () => {
         expect(src).not.toMatch(/quadraticCurveTo|bezierCurveTo/);
     });
 });
+
+describe('frame pacing', () => {
+    // The engine's own pacing code, run against a simulated screen.
+    const from = src.indexOf('    let vsync = 16.667;');
+    const pacing = new Function(`let lastTime = 0, warmupFrames = 0;
+        ${src.slice(from, src.indexOf('    function animate(now)', from))}
+        return (now) => {
+            if (paceSkip(now)) return false;
+            if (lastTime) paceVerdict(now, now - lastTime);
+            lastTime = now;
+            return true;
+        };`);
+    const drawnPerSecond = (hz, cost) => {
+        const frame = pacing();
+        let drawn = 0, busy = 0, t = 1000;
+        for (let n = 1; t < 21000; n++) {
+            t += 1000 / hz;
+            if (t < busy) continue;
+            // Every few seconds one callback is stamped early.
+            if (frame(n % 400 ? t : t - 550 / hz)) { drawn++; busy = t + cost; }
+        }
+        return drawn / 20;
+    };
+    it('keeps the full rate of the screen when frames are cheap', () => {
+        expect(drawnPerSecond(60, 3)).toBeGreaterThan(57);
+        expect(drawnPerSecond(120, 3)).toBeGreaterThan(114);
+    });
+    it('settles on an even half rate when they are not', () => {
+        const fps = drawnPerSecond(120, 10);
+        expect(fps).toBeGreaterThan(55);
+        expect(fps).toBeLessThan(65);
+    });
+});
