@@ -562,6 +562,26 @@
       "draft": false
     },
     {
+      "slug": "mcp-web-browser",
+      "title": "MCP Web Browser",
+      "description": "Headless browser as an MCP tool — page fetch, DOM query, screenshot — usable from inside any LLM session.",
+      "date": "2026-11-22",
+      "category": "mcp",
+      "tags": [
+        "mcp",
+        "browser",
+        "scraping",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/MCP_Web_Browser",
+      "kind": "project",
+      "collection": "mcp-tools",
+      "order": 3,
+      "draft": false
+    },
+    {
       "slug": "canadian-laws",
       "title": "Canadian Laws",
       "description": "Consolidated federal Acts and regulations of Canada, in English: 154,094 passages from 5,874 instruments.",
@@ -649,6 +669,27 @@
       "draft": false
     },
     {
+      "slug": "id-reg-kg-2610",
+      "title": "ID REG KG 2610",
+      "description": "Indonesian regulation passages with dense and keyword vectors, as an earlier version of Vera served them.",
+      "date": "2026-11-02",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "embeddings",
+        "indonesia"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_KG_2610",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
       "slug": "thoth-archive",
       "title": "Thoth Archive",
       "description": "Everything Thoth collected while it ran: about 970,000 events from 342 public sources, with the raw payloads.",
@@ -684,27 +725,6 @@
       "image": "",
       "type": "repo",
       "repo": "https://huggingface.co/datasets/Azzindani/kestrel",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "id-reg-kg-2610",
-      "title": "ID REG KG 2610",
-      "description": "Indonesian regulation passages with dense and keyword vectors, as an earlier version of Vera served them.",
-      "date": "2026-11-02",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "legal",
-        "rag",
-        "embeddings",
-        "indonesia"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_KG_2610",
       "kind": "project",
       "collection": "datasets",
       "draft": false
@@ -765,6 +785,48 @@
       "draft": false
     },
     {
+      "slug": "mcp-data-analyst",
+      "title": "MCP Data Analyst",
+      "description": "MCP server exposing data-analytics tooling — pandas, SQL, profiling — to any MCP-compatible LLM client.",
+      "date": "2026-10-03",
+      "category": "mcp",
+      "tags": [
+        "mcp",
+        "data-analysis",
+        "pandas",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/MCP_Data_Analyst",
+      "kind": "project",
+      "collection": "mcp-tools",
+      "order": 1,
+      "featured": true,
+      "draft": false
+    },
+    {
+      "slug": "mcp-machine-learning",
+      "title": "MCP Machine Learning",
+      "description": "MCP server giving an LLM hands-on access to scikit-learn / training pipelines for in-chat experimentation.",
+      "date": "2026-10-03",
+      "category": "mcp",
+      "tags": [
+        "mcp",
+        "machine-learning",
+        "scikit-learn",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/MCP_Machine_Learning",
+      "kind": "project",
+      "collection": "mcp-tools",
+      "order": 2,
+      "featured": true,
+      "draft": false
+    },
+    {
       "slug": "carys",
       "title": "Carys",
       "description": "Medical and life-science imaging viewer that runs entirely in the browser, on the CPU. Nothing opened is uploaded. For education and research, not diagnosis.",
@@ -801,6 +863,66 @@
       "kind": "project",
       "collection": "mcp-tools",
       "order": 7,
+      "draft": false
+    },
+    {
+      "slug": "mcp-file-system",
+      "title": "MCP File System",
+      "description": "Sandboxed file-system operations exposed as MCP tools — list, read, write, search.",
+      "date": "2026-09-24",
+      "category": "mcp",
+      "tags": [
+        "mcp",
+        "file-system",
+        "sandbox",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/MCP_File_System",
+      "kind": "project",
+      "collection": "mcp-tools",
+      "order": 6,
+      "draft": false
+    },
+    {
+      "slug": "mcp-microsoft-office",
+      "title": "MCP Microsoft Office",
+      "description": "Read / edit / generate Word, Excel, PowerPoint files through the Model Context Protocol.",
+      "date": "2026-09-23",
+      "category": "mcp",
+      "tags": [
+        "mcp",
+        "office",
+        "automation",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/MCP_Microsoft_Office",
+      "kind": "project",
+      "collection": "mcp-tools",
+      "order": 4,
+      "draft": false
+    },
+    {
+      "slug": "mcp-math",
+      "title": "MCP Math",
+      "description": "Symbolic + numeric mathematics tools served over MCP for reliable LLM math reasoning.",
+      "date": "2026-09-23",
+      "category": "mcp",
+      "tags": [
+        "mcp",
+        "math",
+        "symbolic",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/MCP_Math",
+      "kind": "project",
+      "collection": "mcp-tools",
+      "order": 5,
       "draft": false
     },
     {
@@ -1304,128 +1426,6 @@
       "draft": false
     },
     {
-      "slug": "mcp-data-analyst",
-      "title": "MCP Data Analyst",
-      "description": "MCP server exposing data-analytics tooling — pandas, SQL, profiling — to any MCP-compatible LLM client.",
-      "date": "2026-04-20",
-      "category": "mcp",
-      "tags": [
-        "mcp",
-        "data-analysis",
-        "pandas",
-        "tools"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://github.com/azzindani/MCP_Data_Analyst",
-      "kind": "project",
-      "collection": "mcp-tools",
-      "order": 1,
-      "featured": true,
-      "draft": false
-    },
-    {
-      "slug": "mcp-machine-learning",
-      "title": "MCP Machine Learning",
-      "description": "MCP server giving an LLM hands-on access to scikit-learn / training pipelines for in-chat experimentation.",
-      "date": "2026-04-18",
-      "category": "mcp",
-      "tags": [
-        "mcp",
-        "machine-learning",
-        "scikit-learn",
-        "tools"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://github.com/azzindani/MCP_Machine_Learning",
-      "kind": "project",
-      "collection": "mcp-tools",
-      "order": 2,
-      "featured": true,
-      "draft": false
-    },
-    {
-      "slug": "mcp-web-browser",
-      "title": "MCP Web Browser",
-      "description": "Headless browser as an MCP tool — page fetch, DOM query, screenshot — usable from inside any LLM session.",
-      "date": "2026-04-10",
-      "category": "mcp",
-      "tags": [
-        "mcp",
-        "browser",
-        "scraping",
-        "tools"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://github.com/azzindani/MCP_Web_Browser",
-      "kind": "project",
-      "collection": "mcp-tools",
-      "order": 3,
-      "draft": false
-    },
-    {
-      "slug": "mcp-microsoft-office",
-      "title": "MCP Microsoft Office",
-      "description": "Read / edit / generate Word, Excel, PowerPoint files through the Model Context Protocol.",
-      "date": "2026-04-05",
-      "category": "mcp",
-      "tags": [
-        "mcp",
-        "office",
-        "automation",
-        "tools"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://github.com/azzindani/MCP_Microsoft_Office",
-      "kind": "project",
-      "collection": "mcp-tools",
-      "order": 4,
-      "draft": false
-    },
-    {
-      "slug": "mcp-math",
-      "title": "MCP Math",
-      "description": "Symbolic + numeric mathematics tools served over MCP for reliable LLM math reasoning.",
-      "date": "2026-03-28",
-      "category": "mcp",
-      "tags": [
-        "mcp",
-        "math",
-        "symbolic",
-        "tools"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://github.com/azzindani/MCP_Math",
-      "kind": "project",
-      "collection": "mcp-tools",
-      "order": 5,
-      "draft": false
-    },
-    {
-      "slug": "mcp-file-system",
-      "title": "MCP File System",
-      "description": "Sandboxed file-system operations exposed as MCP tools — list, read, write, search.",
-      "date": "2026-03-20",
-      "category": "mcp",
-      "tags": [
-        "mcp",
-        "file-system",
-        "sandbox",
-        "tools"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://github.com/azzindani/MCP_File_System",
-      "kind": "project",
-      "collection": "mcp-tools",
-      "order": 6,
-      "draft": false
-    },
-    {
       "slug": "idx-financial-statements",
       "title": "IDX Financial Statements",
       "description": "Filings of companies listed on the Indonesia Stock Exchange, as PDF, spreadsheet and XBRL.",
@@ -1467,23 +1467,300 @@
       "draft": false
     },
     {
-      "slug": "deepseek-id-legal-preview-gguf",
-      "title": "Deepseek ID Legal Preview GGUF",
-      "description": "GGUF-quantized DeepSeek Indonesian legal preview for local llama.cpp inference.",
-      "date": "2026-01-05",
-      "category": "models",
+      "slug": "id-reg-kg-2511",
+      "title": "ID REG KG 2511",
+      "description": "Indonesian regulation KG snapshot (2025-11).",
+      "date": "2026-03-12",
+      "category": "datasets",
       "tags": [
         "huggingface",
-        "deepseek",
-        "gguf",
-        "quantization",
+        "dataset",
+        "knowledge-graph",
+        "indonesia"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_KG_2511",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-reg-embed-2510",
+      "title": "ID REG Embed 2510",
+      "description": "Indonesian regulation embeddings (2025-10).",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "embeddings",
+        "indonesia"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_Embed_2510",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "legal-corpus-qa-syndeepthink",
+      "title": "Legal Corpus QA SynDeepThink",
+      "description": "Legal-corpus Q&A with deep-reasoning chains.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "synthetic",
+        "reasoning",
         "legal"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/Azzindani/Deepseek_ID_Legal_Preview_GGUF",
+      "repo": "https://huggingface.co/datasets/Azzindani/Legal_Corpus_QA_SynDeepThink",
       "kind": "project",
-      "collection": "models",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-legal-bench",
+      "title": "ID Legal Bench",
+      "description": "Benchmark suite for Indonesian legal LLMs.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "benchmark",
+        "legal",
+        "indonesia"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_Legal_Bench",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-legal-qa-syndeepthink",
+      "title": "ID Legal QA SynDeepThink",
+      "description": "Synthetic legal Q&A with deep-reasoning traces.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "synthetic",
+        "reasoning",
+        "legal"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_Legal_QA_SynDeepThink",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-legal-qa-synthink",
+      "title": "ID Legal QA SynThink",
+      "description": "Synthetic legal Q&A with chain-of-thought traces.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "synthetic",
+        "cot",
+        "legal"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_Legal_QA_SynThink",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-reg-md-rag",
+      "title": "ID REG MD RAG",
+      "description": "Markdown-form regulation chunks for RAG.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "rag",
+        "indonesia",
+        "legal"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_MD_RAG",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-legal-qa-syn",
+      "title": "ID Legal QA Syn",
+      "description": "Synthetic Indonesian legal Q&A.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "synthetic",
+        "qa",
+        "legal"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_Legal_QA_Syn",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-supreme-court-parquet",
+      "title": "ID Supreme Court Parquet",
+      "description": "Indonesian Supreme Court decisions — parquet.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "supreme-court",
+        "indonesia",
+        "parquet"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_Supreme_Court_Parquet",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-supreme-court-html",
+      "title": "ID Supreme Court HTML",
+      "description": "Indonesian Supreme Court decisions — raw HTML.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "supreme-court",
+        "indonesia",
+        "html"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_Supreme_Court_HTML",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "qwen3-1-7b-legal-distill",
+      "title": "Qwen3 1.7B Legal Distill",
+      "description": "Distillation traces from Qwen3-1.7B on legal Q&A.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "distillation",
+        "qwen",
+        "legal"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/Qwen3-1.7B_Legal_Distill",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "deepseek-0528-8b-legal-distill",
+      "title": "DeepSeek 0528 8B Legal Distill",
+      "description": "Distillation traces from DeepSeek 8B over Indonesian legal Q&A.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "distillation",
+        "deepseek",
+        "legal"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/DeepSeek_0528_8B_Legal_Distill",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "us-regulation-ecfr-20260101",
+      "title": "US Regulation ECFR 20260101",
+      "description": "US electronic CFR snapshot (2026-01-01).",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "regulation",
+        "usa",
+        "ecfr"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/US_Regulation_ECFR_20260101",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "us-regulation-cfr-20260101",
+      "title": "US Regulation CFR 20260101",
+      "description": "US Code of Federal Regulations snapshot (2026-01-01).",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "regulation",
+        "usa",
+        "cfr"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/US_Regulation_CFR_20260101",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "open-reaction-data",
+      "title": "Open Reaction Data",
+      "description": "Open chemical-reaction dataset.",
+      "date": "2026-03-11",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "chemistry",
+        "reactions"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/Open_Reaction_Data",
+      "kind": "project",
+      "collection": "datasets",
       "draft": false
     },
     {
@@ -1524,99 +1801,20 @@
       "draft": false
     },
     {
-      "slug": "id-reg-kg-2511",
-      "title": "ID REG KG 2511",
-      "description": "Indonesian regulation KG snapshot (2025-11).",
-      "date": "2025-12-26",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "knowledge-graph",
-        "indonesia"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_KG_2511",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "id-reg-embed-2510",
-      "title": "ID REG Embed 2510",
-      "description": "Indonesian regulation embeddings (2025-10).",
-      "date": "2025-12-18",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "embeddings",
-        "indonesia"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_Embed_2510",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "legal-corpus-qa-syndeepthink",
-      "title": "Legal Corpus QA SynDeepThink",
-      "description": "Legal-corpus Q&A with deep-reasoning chains.",
-      "date": "2025-12-10",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "synthetic",
-        "reasoning",
-        "legal"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/Legal_Corpus_QA_SynDeepThink",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "deepseek-0528-8b-legal-ckpt",
-      "title": "DeepSeek 0528 8B Legal Ckpt",
-      "description": "DeepSeek 8B (May-28 base) checkpoint fine-tuned on the Indonesian legal corpus.",
+      "slug": "invoices-data",
+      "title": "Invoices Data",
+      "description": "Invoice extraction / OCR training dataset.",
       "date": "2025-12-08",
-      "category": "models",
-      "tags": [
-        "huggingface",
-        "deepseek",
-        "legal",
-        "indonesia",
-        "8b"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/Azzindani/DeepSeek_0528_8B_Legal_Ckpt",
-      "kind": "project",
-      "collection": "models",
-      "draft": false
-    },
-    {
-      "slug": "id-legal-bench",
-      "title": "ID Legal Bench",
-      "description": "Benchmark suite for Indonesian legal LLMs.",
-      "date": "2025-12-02",
       "category": "datasets",
       "tags": [
         "huggingface",
         "dataset",
-        "benchmark",
-        "legal",
-        "indonesia"
+        "invoices",
+        "ocr"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_Legal_Bench",
+      "repo": "https://huggingface.co/datasets/Azzindani/Invoices_Data",
       "kind": "project",
       "collection": "datasets",
       "draft": false
@@ -1636,26 +1834,6 @@
       "type": "repo",
       "repo": "https://github.com/azzindani/06_ORCA_Viewer",
       "kind": "project",
-      "draft": false
-    },
-    {
-      "slug": "id-legal-qa-syndeepthink",
-      "title": "ID Legal QA SynDeepThink",
-      "description": "Synthetic legal Q&A with deep-reasoning traces.",
-      "date": "2025-11-24",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "synthetic",
-        "reasoning",
-        "legal"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_Legal_QA_SynDeepThink",
-      "kind": "project",
-      "collection": "datasets",
       "draft": false
     },
     {
@@ -1735,25 +1913,6 @@
       "draft": false
     },
     {
-      "slug": "deepseek-id-legal-preview",
-      "title": "Deepseek ID Legal Preview",
-      "description": "DeepSeek-derived preview model adapted for Indonesian legal Q&A.",
-      "date": "2025-11-20",
-      "category": "models",
-      "tags": [
-        "huggingface",
-        "deepseek",
-        "legal",
-        "indonesia"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/Azzindani/Deepseek_ID_Legal_Preview",
-      "kind": "project",
-      "collection": "models",
-      "draft": false
-    },
-    {
       "slug": "id-regulation-question-answer",
       "title": "Article-Level Quoting: 182 Million Q&A Pairs",
       "description": "A question-answer resource generated from parsed regulations, engineered for reliable, citation-aware LLMs in Bahasa Indonesia.",
@@ -1774,26 +1933,6 @@
       "collection": "id-legal-rag",
       "featured": true,
       "order": 5
-    },
-    {
-      "slug": "id-legal-qa-synthink",
-      "title": "ID Legal QA SynThink",
-      "description": "Synthetic legal Q&A with chain-of-thought traces.",
-      "date": "2025-11-16",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "synthetic",
-        "cot",
-        "legal"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_Legal_QA_SynThink",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
     },
     {
       "slug": "id-regulation-parsed",
@@ -1817,43 +1956,22 @@
       "order": 4
     },
     {
-      "slug": "id-reg-md-rag",
-      "title": "ID REG MD RAG",
-      "description": "Markdown-form regulation chunks for RAG.",
-      "date": "2025-11-08",
+      "slug": "id-reg-db-2511",
+      "title": "ID REG DB 2511",
+      "description": "Indonesian regulation DB snapshot (2025-11).",
+      "date": "2025-11-05",
       "category": "datasets",
       "tags": [
         "huggingface",
         "dataset",
-        "rag",
-        "indonesia",
-        "legal"
+        "database",
+        "indonesia"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_MD_RAG",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_DB_2511",
       "kind": "project",
       "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "qwen3-0-6b-legal-checkpoint",
-      "title": "Qwen3 0.6B Legal Checkpoint",
-      "description": "Qwen3 0.6B fine-tune checkpoint on Indonesian legal corpus.",
-      "date": "2025-11-05",
-      "category": "models",
-      "tags": [
-        "huggingface",
-        "qwen",
-        "legal",
-        "indonesia",
-        "checkpoint"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/Azzindani/Qwen3_0.6B_Legal_Checkpoint",
-      "kind": "project",
-      "collection": "models",
       "draft": false
     },
     {
@@ -1879,6 +1997,25 @@
       "order": 3
     },
     {
+      "slug": "id-reg-db-2510",
+      "title": "ID REG DB 2510",
+      "description": "Indonesian regulation DB snapshot (2025-10).",
+      "date": "2025-11-03",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "database",
+        "indonesia"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_DB_2510",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
       "slug": "deepseek-id-legal-preview-fp4",
       "title": "Deepseek ID Legal Preview FP4",
       "description": "4-bit build of the Indonesian legal preview model.",
@@ -1899,81 +2036,60 @@
       "draft": false
     },
     {
-      "slug": "id-legal-qa-syn",
-      "title": "ID Legal QA Syn",
-      "description": "Synthetic Indonesian legal Q&A.",
-      "date": "2025-10-31",
-      "category": "datasets",
+      "slug": "deepseek-id-legal-preview-gguf",
+      "title": "Deepseek ID Legal Preview GGUF",
+      "description": "GGUF-quantized DeepSeek Indonesian legal preview for local llama.cpp inference.",
+      "date": "2025-11-02",
+      "category": "models",
       "tags": [
         "huggingface",
-        "dataset",
-        "synthetic",
-        "qa",
+        "deepseek",
+        "gguf",
+        "quantization",
         "legal"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_Legal_QA_Syn",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "qwen2-5-1-5b-it-id-legal",
-      "title": "Qwen2.5 1.5B IT ID Legal",
-      "description": "Qwen2.5 1.5B instruction-tuned for Indonesian legal text.",
-      "date": "2025-10-25",
-      "category": "models",
-      "tags": [
-        "huggingface",
-        "qwen",
-        "fine-tuning",
-        "legal",
-        "indonesia"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/Azzindani/Qwen2.5_1.5B_IT_ID_Legal",
+      "repo": "https://huggingface.co/Azzindani/Deepseek_ID_Legal_Preview_GGUF",
       "kind": "project",
       "collection": "models",
       "draft": false
     },
     {
-      "slug": "id-supreme-court-parquet",
-      "title": "ID Supreme Court Parquet",
-      "description": "Indonesian Supreme Court decisions — parquet.",
-      "date": "2025-10-23",
-      "category": "datasets",
+      "slug": "deepseek-0528-8b-legal-ckpt",
+      "title": "DeepSeek 0528 8B Legal Ckpt",
+      "description": "DeepSeek 8B (May-28 base) checkpoint fine-tuned on the Indonesian legal corpus.",
+      "date": "2025-10-31",
+      "category": "models",
       "tags": [
         "huggingface",
-        "dataset",
-        "supreme-court",
+        "deepseek",
+        "legal",
         "indonesia",
-        "parquet"
+        "8b"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_Supreme_Court_Parquet",
+      "repo": "https://huggingface.co/Azzindani/DeepSeek_0528_8B_Legal_Ckpt",
       "kind": "project",
-      "collection": "datasets",
+      "collection": "models",
       "draft": false
     },
     {
-      "slug": "id-supreme-court-html",
-      "title": "ID Supreme Court HTML",
-      "description": "Indonesian Supreme Court decisions — raw HTML.",
-      "date": "2025-10-15",
+      "slug": "id-reg-kg-2510",
+      "title": "ID REG KG 2510",
+      "description": "Indonesian regulation KG snapshot (2025-10).",
+      "date": "2025-10-19",
       "category": "datasets",
       "tags": [
         "huggingface",
         "dataset",
-        "supreme-court",
-        "indonesia",
-        "html"
+        "knowledge-graph",
+        "indonesia"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_Supreme_Court_HTML",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_KG_2510",
       "kind": "project",
       "collection": "datasets",
       "draft": false
@@ -2000,61 +2116,23 @@
       "order": 2
     },
     {
-      "slug": "qwen3-0-6b-l2c-checkpoint",
-      "title": "Qwen3 0.6B L2C Checkpoint",
-      "description": "Qwen3 0.6B label-to-character checkpoint.",
-      "date": "2025-10-12",
-      "category": "models",
-      "tags": [
-        "huggingface",
-        "qwen",
-        "checkpoint",
-        "sft"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/Azzindani/Qwen3_0.6B_L2C_Checkpoint",
-      "kind": "project",
-      "collection": "models",
-      "draft": false
-    },
-    {
-      "slug": "qwen3-1-7b-legal-distill",
-      "title": "Qwen3 1.7B Legal Distill",
-      "description": "Distillation traces from Qwen3-1.7B on legal Q&A.",
+      "slug": "id-reg-md-embed",
+      "title": "ID REG MD Embed",
+      "description": "Markdown-formatted regulation chunks ready for embedding.",
       "date": "2025-10-07",
       "category": "datasets",
       "tags": [
         "huggingface",
         "dataset",
-        "distillation",
-        "qwen",
+        "embeddings",
+        "indonesia",
         "legal"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/Qwen3-1.7B_Legal_Distill",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_MD_Embed",
       "kind": "project",
       "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "qwen3-0-6b-c2c-checkpoint",
-      "title": "Qwen3 0.6B C2C Checkpoint",
-      "description": "Qwen3 0.6B character-to-character checkpoint.",
-      "date": "2025-10-05",
-      "category": "models",
-      "tags": [
-        "huggingface",
-        "qwen",
-        "checkpoint",
-        "sft"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/Azzindani/Qwen3_0.6B_C2C_Checkpoint",
-      "kind": "project",
-      "collection": "models",
       "draft": false
     },
     {
@@ -2081,185 +2159,10 @@
       "order": 1
     },
     {
-      "slug": "deepseek-0528-8b-legal-distill",
-      "title": "DeepSeek 0528 8B Legal Distill",
-      "description": "Distillation traces from DeepSeek 8B over Indonesian legal Q&A.",
-      "date": "2025-09-29",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "distillation",
-        "deepseek",
-        "legal"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/DeepSeek_0528_8B_Legal_Distill",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "us-regulation-ecfr-20260101",
-      "title": "US Regulation ECFR 20260101",
-      "description": "US electronic CFR snapshot (2026-01-01).",
-      "date": "2025-09-21",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "regulation",
-        "usa",
-        "ecfr"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/US_Regulation_ECFR_20260101",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "us-regulation-cfr-20260101",
-      "title": "US Regulation CFR 20260101",
-      "description": "US Code of Federal Regulations snapshot (2026-01-01).",
-      "date": "2025-09-13",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "regulation",
-        "usa",
-        "cfr"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/US_Regulation_CFR_20260101",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "open-reaction-data",
-      "title": "Open Reaction Data",
-      "description": "Open chemical-reaction dataset.",
-      "date": "2025-09-05",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "chemistry",
-        "reactions"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/Open_Reaction_Data",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "invoices-data",
-      "title": "Invoices Data",
-      "description": "Invoice extraction / OCR training dataset.",
-      "date": "2025-08-28",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "invoices",
-        "ocr"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/Invoices_Data",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "id-reg-db-2511",
-      "title": "ID REG DB 2511",
-      "description": "Indonesian regulation DB snapshot (2025-11).",
-      "date": "2025-08-20",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "database",
-        "indonesia"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_DB_2511",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "id-reg-db-2510",
-      "title": "ID REG DB 2510",
-      "description": "Indonesian regulation DB snapshot (2025-10).",
-      "date": "2025-08-12",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "database",
-        "indonesia"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_DB_2510",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "id-reg-kg-2510",
-      "title": "ID REG KG 2510",
-      "description": "Indonesian regulation KG snapshot (2025-10).",
-      "date": "2025-08-04",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "knowledge-graph",
-        "indonesia"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_KG_2510",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "id-reg-md-embed",
-      "title": "ID REG MD Embed",
-      "description": "Markdown-formatted regulation chunks ready for embedding.",
-      "date": "2025-07-27",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "embeddings",
-        "indonesia",
-        "legal"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_MD_Embed",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
       "slug": "id-reg-md-kg",
       "title": "ID REG MD KG",
       "description": "Indonesian regulation knowledge graph in markdown form.",
-      "date": "2025-07-19",
+      "date": "2025-09-21",
       "category": "datasets",
       "tags": [
         "huggingface",
@@ -2276,103 +2179,22 @@
       "draft": false
     },
     {
-      "slug": "indonesian-regulation-qa",
-      "title": "Indonesian Regulation Q&A",
-      "description": "Indonesian regulation Q&A pairs.",
-      "date": "2025-07-11",
-      "category": "datasets",
+      "slug": "deepseek-id-legal-preview",
+      "title": "Deepseek ID Legal Preview",
+      "description": "DeepSeek-derived preview model adapted for Indonesian legal Q&A.",
+      "date": "2025-07-29",
+      "category": "models",
       "tags": [
         "huggingface",
-        "dataset",
-        "qa",
-        "indonesia",
-        "regulation"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/Indonesian_Regulation_QA",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "id-reg-qa-small",
-      "title": "ID REG QA Small",
-      "description": "Small Q&A dataset built from Indonesian regulations.",
-      "date": "2025-07-03",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "qa",
-        "indonesia",
-        "legal"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_QA_Small",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "id-reg",
-      "title": "ID REG",
-      "description": "Raw Indonesian regulation corpus.",
-      "date": "2025-06-25",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "corpus",
-        "indonesia",
-        "legal"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG",
-      "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "indonesian-legal-qa",
-      "title": "Indonesian Legal Q&A",
-      "description": "Curated Indonesian legal Q&A pairs.",
-      "date": "2025-06-17",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "qa",
+        "deepseek",
         "legal",
         "indonesia"
       ],
       "image": "",
       "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/Indonesian_Legal_QA",
+      "repo": "https://huggingface.co/Azzindani/Deepseek_ID_Legal_Preview",
       "kind": "project",
-      "collection": "datasets",
-      "draft": false
-    },
-    {
-      "slug": "id-reg-qa-large",
-      "title": "ID REG QA Large",
-      "description": "Large Q&A dataset built from Indonesian regulations.",
-      "date": "2025-06-09",
-      "category": "datasets",
-      "tags": [
-        "huggingface",
-        "dataset",
-        "qa",
-        "indonesia",
-        "legal"
-      ],
-      "image": "",
-      "type": "repo",
-      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_QA_Large",
-      "kind": "project",
-      "collection": "datasets",
+      "collection": "models",
       "draft": false
     },
     {
@@ -2396,10 +2218,188 @@
       "draft": false
     },
     {
+      "slug": "qwen3-0-6b-legal-checkpoint",
+      "title": "Qwen3 0.6B Legal Checkpoint",
+      "description": "Qwen3 0.6B fine-tune checkpoint on Indonesian legal corpus.",
+      "date": "2025-06-05",
+      "category": "models",
+      "tags": [
+        "huggingface",
+        "qwen",
+        "legal",
+        "indonesia",
+        "checkpoint"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/Azzindani/Qwen3_0.6B_Legal_Checkpoint",
+      "kind": "project",
+      "collection": "models",
+      "draft": false
+    },
+    {
+      "slug": "qwen2-5-1-5b-it-id-legal",
+      "title": "Qwen2.5 1.5B IT ID Legal",
+      "description": "Qwen2.5 1.5B instruction-tuned for Indonesian legal text.",
+      "date": "2025-05-30",
+      "category": "models",
+      "tags": [
+        "huggingface",
+        "qwen",
+        "fine-tuning",
+        "legal",
+        "indonesia"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/Azzindani/Qwen2.5_1.5B_IT_ID_Legal",
+      "kind": "project",
+      "collection": "models",
+      "draft": false
+    },
+    {
+      "slug": "qwen3-0-6b-l2c-checkpoint",
+      "title": "Qwen3 0.6B L2C Checkpoint",
+      "description": "Qwen3 0.6B label-to-character checkpoint.",
+      "date": "2025-05-30",
+      "category": "models",
+      "tags": [
+        "huggingface",
+        "qwen",
+        "checkpoint",
+        "sft"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/Azzindani/Qwen3_0.6B_L2C_Checkpoint",
+      "kind": "project",
+      "collection": "models",
+      "draft": false
+    },
+    {
+      "slug": "qwen3-0-6b-c2c-checkpoint",
+      "title": "Qwen3 0.6B C2C Checkpoint",
+      "description": "Qwen3 0.6B character-to-character checkpoint.",
+      "date": "2025-05-30",
+      "category": "models",
+      "tags": [
+        "huggingface",
+        "qwen",
+        "checkpoint",
+        "sft"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/Azzindani/Qwen3_0.6B_C2C_Checkpoint",
+      "kind": "project",
+      "collection": "models",
+      "draft": false
+    },
+    {
+      "slug": "indonesian-regulation-qa",
+      "title": "Indonesian Regulation Q&A",
+      "description": "Indonesian regulation Q&A pairs.",
+      "date": "2025-05-30",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "qa",
+        "indonesia",
+        "regulation"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/Indonesian_Regulation_QA",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "indonesian-legal-qa",
+      "title": "Indonesian Legal Q&A",
+      "description": "Curated Indonesian legal Q&A pairs.",
+      "date": "2025-05-30",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "qa",
+        "legal",
+        "indonesia"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/Indonesian_Legal_QA",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-reg-qa-small",
+      "title": "ID REG QA Small",
+      "description": "Small Q&A dataset built from Indonesian regulations.",
+      "date": "2025-05-27",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "qa",
+        "indonesia",
+        "legal"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_QA_Small",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-reg-qa-large",
+      "title": "ID REG QA Large",
+      "description": "Large Q&A dataset built from Indonesian regulations.",
+      "date": "2025-05-27",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "qa",
+        "indonesia",
+        "legal"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_QA_Large",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-reg",
+      "title": "ID REG",
+      "description": "Raw Indonesian regulation corpus.",
+      "date": "2025-05-27",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "corpus",
+        "indonesia",
+        "legal"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
       "slug": "id-reg-parsed",
       "title": "ID REG Parsed",
       "description": "Parsed Indonesian regulations — structured text extraction.",
-      "date": "2025-06-01",
+      "date": "2025-05-27",
       "category": "datasets",
       "tags": [
         "huggingface",

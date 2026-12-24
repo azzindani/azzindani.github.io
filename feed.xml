@@ -391,6 +391,19 @@
     <category term="embeddings"/>
   </entry>
   <entry>
+    <title>MCP Web Browser</title>
+    <link href="https://azzindani.github.io/#/post/mcp-web-browser"/>
+    <id>https://azzindani.github.io/#/post/mcp-web-browser</id>
+    <updated>2026-11-22T00:00:00.000Z</updated>
+    <published>2026-11-22T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Headless browser as an MCP tool — page fetch, DOM query, screenshot — usable from inside any LLM session.</summary>
+    <category term="mcp"/>
+    <category term="browser"/>
+    <category term="scraping"/>
+    <category term="tools"/>
+  </entry>
+  <entry>
     <title>Canadian Laws</title>
     <link href="https://azzindani.github.io/#/post/canadian-laws"/>
     <id>https://azzindani.github.io/#/post/canadian-laws</id>
@@ -452,19 +465,5 @@
     <category term="synthetic"/>
     <category term="invoices"/>
     <category term="documents"/>
-  </entry>
-  <entry>
-    <title>Thoth Archive</title>
-    <link href="https://azzindani.github.io/#/post/thoth-archive"/>
-    <id>https://azzindani.github.io/#/post/thoth-archive</id>
-    <updated>2026-11-02T00:00:00.000Z</updated>
-    <published>2026-11-02T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Everything Thoth collected while it ran: about 970,000 events from 342 public sources, with the raw payloads.</summary>
-    <category term="huggingface"/>
-    <category term="dataset"/>
-    <category term="osint"/>
-    <category term="geospatial"/>
-    <category term="time-series"/>
   </entry>
 </feed>
