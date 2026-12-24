@@ -4,7 +4,7 @@
 
 const CONFIG = {
     siteName: 'Azzindani',
-    siteDescription: 'Data science and AI — Indonesian legal AI datasets and models, office automation, and computer vision projects.',
+    siteDescription: 'Open AI tools, datasets and models — legal retrieval, MCP servers, agents, office automation and computer vision.',
     author: 'Azzindani',
     authorInitial: 'A',
     // Absolute, because og:image and canonical are read by crawlers that do
@@ -1358,9 +1358,9 @@ function renderLandingPage() {
             <div class="lp-panel">
                 <p class="lp-kicker reveal">05 — Multimodality</p>
                 <h2 class="reveal">One form is never the whole record</h2>
-                <p class="lp-lead reveal">A document is a scanned page, a block of text, a set of relations,
-                    and a question someone asks. Each form drops what another keeps, and an answer that
-                    survives all four is the one worth trusting.</p>
+                <p class="lp-lead reveal">A document is a scan, a block of text, a set of relations and a
+                    question. Each form drops what another keeps, and an answer that survives all four is
+                    worth trusting.</p>
                 <div class="lp-cards">
                     <a class="lp-card reveal" href="#/tag/computer-vision" data-fire="0.72,0.46,0.24,0.1">
                         <h3>Seeing <span class="lp-card-count" data-count="tag:computer-vision"></span></h3>
@@ -1371,6 +1371,11 @@ function renderLandingPage() {
                         <h3>Reading <span class="lp-card-count" data-count="tag:legal"></span></h3>
                         <p>The same page becomes sentences, then relations, then questions.
                             Four forms of one fact.</p>
+                    </a>
+                    <a class="lp-card reveal" href="#/tag/audio" data-fire="0.16,0.52,0.14,0.2">
+                        <h3>Hearing <span class="lp-card-count" data-count="tag:audio"></span></h3>
+                        <p>A transcript drops the pace, the tone and the pause.
+                            The voice is a record too.</p>
                     </a>
                 </div>
             </div>
@@ -1447,25 +1452,28 @@ function renderLandingPage() {
                     one.</p>
                 <div class="lp-cards">
                     <!-- Execution before Retrieval, matching the lead's order, the
-                         kicker, and the arm. The route holds six actual servers —
-                         Math, File System, Web Browser, Office, Data Analyst,
-                         Machine Learning — so "the tool that fits it" is literal. -->
+                         kicker, and the arm. The route holds actual servers — Math,
+                         File System, Web Browser, Office, Documents and more — so
+                         "the tool that fits it" is literal. Supervision comes last:
+                         it is what checks the other two. -->
                     <a class="lp-card reveal" href="#/category/mcp" data-fire="0.12,0.42,0.18,0.24">
                         <h3>Execution <span class="lp-card-count" data-count="category:mcp"></span></h3>
                         <p>Work runs in steps, and each step takes the tool that fits it. What
                             one returns is what the next runs on — a chain.</p>
                     </a>
-                    <!-- id-legal-rag rather than a tag: it is the only route with
-                         retrieval work behind it (250k regulation PDFs parsed, 3.5M
-                         articles, article-level quoting), where #/tag/rag is 3 items.
-                         It OVERLAPS stage 5's #/tag/legal, which is the broader set —
-                         an accepted cost, not an oversight. The framings differ: stage
-                         5 is one record in several forms, stage 7 is the answer built
-                         against the record. -->
-                    <a class="lp-card reveal" href="#/collection/id-legal-rag" data-fire="0.78,0.84,0.3,0.22">
-                        <h3>Retrieval <span class="lp-card-count" data-count="collection:id-legal-rag"></span></h3>
+                    <!-- The rag tag: the retrieval server, the compiler behind it and
+                         the corpora it reads. It OVERLAPS stage 5's #/tag/legal, an
+                         accepted cost: stage 5 is one record in several forms, stage
+                         7 is the answer built against the record. -->
+                    <a class="lp-card reveal" href="#/tag/rag" data-fire="0.78,0.84,0.3,0.22">
+                        <h3>Retrieval <span class="lp-card-count" data-count="tag:rag"></span></h3>
                         <p>The answer is built against the records themselves — the actual page,
                             the actual row, the actual number.</p>
+                    </a>
+                    <a class="lp-card reveal" href="#/category/agents" data-fire="0.4,0.22,0.24,0.2">
+                        <h3>Supervision <span class="lp-card-count" data-count="category:agents"></span></h3>
+                        <p>An agent works where a person can watch it, stop it, and undo
+                            what it did.</p>
                     </a>
                 </div>
             </div>
@@ -1494,6 +1502,7 @@ function renderLandingPage() {
                     ${['Datasets', 'Models', 'Code'].map(l => `<span class="lp-stat reveal">
                         <span class="lp-stat-value">—</span><span class="lp-stat-label">${l}</span></span>`).join('')}
                 </div>
+                <nav class="lp-work" id="lp-work" aria-label="Selected work"></nav>
                 <div class="lp-cta reveal">
                     <!-- Blog rather than docs: the docs are two pages about how
                          this site works, which is of interest to nobody the
@@ -1536,6 +1545,7 @@ function renderLandingPage() {
     renderLandingChart();
     renderLandingEras();
     renderLandingTicker();
+    renderLandingWork();
     setupLandingSections(app);
     const syncPhase = setupLandingScroll();
     setupLandingPointer();
@@ -1875,19 +1885,47 @@ function renderLandingEras() {
 // duplicate is hidden from assistive tech so topics aren't announced twice.
 // Motion is pure CSS (no rAF) so it never competes with the canvas.
 const LANDING_TOPICS = [
-    ['Indonesian regulations', 'id-regulation-pdf', true],
-    ['Supreme Court decisions', 'id-supreme-court-parquet'],
-    ['US federal code', 'us-regulation-ecfr-20260101'],
-    ['Legal question banks', 'id-legal-bench'],
+    ['Indonesian regulations', 'indonesian-laws'],
+    ['French case law', 'french-case-law'],
     ['Financial statements', 'financial-statement-scraping'],
+    ['Medical scans', 'carys'],
+    ['Office documents', 'syn'],
+    ['Japanese laws', 'japanese-laws'],
     ['Broker transactions', 'broker-transaction-automation'],
+    ['Quantum chemistry', 'orca-viewer'],
+    ['Graphic design', 'folio'],
+    ['EU court judgments', 'eu-case-law'],
+    ['Speech', 'qwen-omni'],
+    ['US federal rules', 'us-federal-register'],
     ['Chest X-rays', 'covid-19-detection'],
-    ['Lung imaging', 'lung-abnormalities-detection'],
+    ['Crypto markets', 'kestrel'],
+    ['Swedish parliament', 'swedish-parliamentary-record'],
+    ['Invoices', 'business-documents'],
+    ['World events', 'thoth'],
     ['Facial identity', 'facial-recognition-large'],
-    ['Invoices', 'invoices-data'],
-    ['Chemical reactions', 'open-reaction-data'],
-    ['Office documents', 'mcp-microsoft-office'],
 ];
+
+// Stage 8 — the projects the counts above them are made of. Named by hand,
+// because "newest" is what the hero's row already shows; each line says what the
+// thing does, from its own README. A slug that leaves the manifest fails the e2e
+// test, so a project taken down cannot stay on the front page.
+const LANDING_WORK = [
+    ['Vera', 'vera', 'Searches the law and cites every answer'],
+    ['Ravel', 'ravel', 'Turns public records into searchable text'],
+    ['Folio', 'folio', 'Graphic design an agent writes and a person edits'],
+    ['Syn', 'syn', 'An agent inside the applications already open'],
+    ['Optic', 'optic', 'Reads documents and screens on one small GPU'],
+    ['Carys', 'carys', 'Medical imaging in the browser, nothing uploaded'],
+];
+
+function renderLandingWork() {
+    const host = document.getElementById('lp-work');
+    if (!host) return;
+    host.innerHTML = LANDING_WORK.map(([name, slug, line]) =>
+        `<a class="lp-work-item reveal" href="#/post/${slug}">
+            <span class="lp-work-name">${Utils.escapeHtml(name)}</span>
+            <span class="lp-work-line">${Utils.escapeHtml(line)}</span></a>`).join('');
+}
 
 function renderLandingTicker() {
     const host = document.getElementById('lp-ticker');
@@ -1903,8 +1941,8 @@ function renderLandingTicker() {
     // a subject nothing was ever built for would be a lie in the shop window.
     // Each one links to the work it names, which is what makes it evidence. A
     // slug that leaves the manifest fails the e2e test.
-    const topic = ([text, slug, pdf], clone) =>
-        `<a class="lp-topic" href="#/${pdf ? 'pdf' : 'post'}/${slug}"${clone ? ' tabindex="-1"' : ''}>${Utils.escapeHtml(text)}</a>`;
+    const topic = ([text, slug], clone) =>
+        `<a class="lp-topic" href="#/post/${slug}"${clone ? ' tabindex="-1"' : ''}>${Utils.escapeHtml(text)}</a>`;
     const group = (items, clone) =>
         `<div class="lp-ticker-group"${clone ? ' aria-hidden="true"' : ''}>${items.map(t => topic(t, clone)).join('')}</div>`;
     const row = (items, dir) => `

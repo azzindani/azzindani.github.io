@@ -3645,6 +3645,32 @@ body.cmd-open { overflow: hidden; }
     color: var(--color-text-secondary);
 }
 
+/* ── Selected work ── (LANDING_WORK in js/app.js) */
+.lp-work {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 32px;
+    margin-top: 36px;
+}
+.lp-work-item {
+    display: block;
+    padding: 14px 0;
+    border-top: 1px solid var(--color-border);
+    color: inherit;
+    text-decoration: none;
+}
+.lp-work-name { display: block; font-weight: 700; transition: color var(--transition); }
+.lp-work-line {
+    display: block;
+    margin-top: 2px;
+    color: var(--color-text-secondary);
+    font-size: clamp(0.88rem, 0.86rem + 0.12cqi, 0.95rem);
+    line-height: 1.45;
+}
+.lp-work + .lp-cta { margin-top: 30px; }
+.lp-work-item:hover .lp-work-name { color: var(--color-primary); }
+.lp-work-item:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+
 /* ── Stage 3: the five eras ──
    The chart is the argument, not an ornament, so it gets no axes, no ticks
    and no values — see renderLandingChart. preserveAspectRatio is none because
@@ -3734,7 +3760,7 @@ body.cmd-open { overflow: hidden; }
 .lp-ticker-track {
     display: flex;
     width: max-content;
-    animation: lp-marquee 70s linear infinite paused;
+    animation: lp-marquee 105s linear infinite paused;
 }
 .lp-ticker-rtl .lp-ticker-track { animation-direction: reverse; }
 .is-live .lp-ticker-track { animation-play-state: running; }
@@ -3907,6 +3933,10 @@ body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: no
     .lp-panel h2 { margin-bottom: 14px; }
     .lp-lead { margin-bottom: 18px; }
     .lp-card { padding: 14px 44px 14px 0; }
+    .lp-stat-value { font-size: clamp(2.6rem, 6cqi, 4.6rem); }
+    .lp-work { margin-top: 24px; }
+    .lp-work-item { padding: 10px 0; }
+    .lp-work + .lp-cta { margin-top: 20px; }
 }
 
 /* Second tier: 720-high laptops, where stage 1 still ran 18px past the
@@ -3946,6 +3976,12 @@ body.mesh-grabbed { cursor: grabbing; user-select: none; -webkit-user-select: no
     .lp-topics { padding-left: 0; padding-right: 0; }
     .lp-topics .lp-panel-wide { width: 100%; padding-bottom: 0; }
     .lp-latest { gap: 16px 20px; }
+    /* A phone keeps the names: six lines of copy are most of a screen there,
+       and each one is the first line of the page the name opens. */
+    .lp-work { margin-top: 22px; column-gap: 16px; }
+    .lp-work-item { padding: 9px 0; }
+    .lp-work-line { display: none; }
+    .lp-work + .lp-cta { margin-top: 18px; }
     /* Two lines, reserved, rather than one cut short. */
     .lp-latest-title { white-space: normal; font-size: 0.94rem; line-height: 1.35; min-height: 2.7em; }
     .lp-cue { display: none; }            /* a thumb needs no telling */

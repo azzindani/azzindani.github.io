@@ -200,12 +200,14 @@ test('Projects feed only shows project-kind posts', async ({ page }) => {
     await page.goto('/#/projects');
     await page.locator('.feed-item').first().waitFor();
     const titles = await page.locator('.feed-item-title').allTextContents();
-    // At least one project-kind post must render. Match generously across the
-    // current real content: MCP servers, ID Regulation PDFs, Hugging Face
-    // models/datasets, GRPO, the legacy CV/data projects.
-    expect(titles.some(t => /MCP|GRPO|Regulation|Detection|Recognition|Broker|Statement|Qwen|Deepseek|Dataset/i.test(t))).toBe(true);
-    // Blog-kind posts must NOT appear on the Projects feed.
-    expect(titles.some(t => /Six Connectors Carry Everything/.test(t))).toBe(false);
+    // Checked against the manifest, not a list of names: this used to name old
+    // projects, and failed the day newer ones took the first page.
+    const kinds = await page.evaluate(async () => {
+        const m = await (await fetch('content/posts.json')).json();
+        return Object.fromEntries(m.posts.map(p => [p.title, p.kind || (p.type === 'repo' ? 'project' : 'blog')]));
+    });
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles.map(t => kinds[t.trim()])).toEqual(titles.map(() => 'project'));
 });
 
 test('Blog feed only shows blog-kind posts', async ({ page }) => {
@@ -293,7 +295,7 @@ test('the latest row, card counts and topics all lead somewhere real', async ({ 
         category: s => live.some(p => p.category === s),
         collection: s => live.some(p => p.collection === s),
     };
-    const hrefs = await page.locator('a.lp-topic, a.lp-card, a.lp-latest-item')
+    const hrefs = await page.locator('a.lp-topic, a.lp-card, a.lp-latest-item, a.lp-work-item')
         .evaluateAll(as => as.map(a => a.getAttribute('href')));
     expect(hrefs.length).toBeGreaterThan(12);
     const dead = hrefs.filter(h => {

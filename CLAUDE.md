@@ -470,17 +470,19 @@ Two structural consequences worth knowing before editing:
   contribution framing at the end. `renderLandingStats` still fills `#lp-stats`
   wherever it sits; stage 2 has `.lp-beats` instead, which is three words
   carrying one sentence and deliberately not boxed like `.lp-stat`.
-- **Stage 5's cards are anchors too**, to `#/tag/computer-vision` (5) and
-  `#/tag/legal` (27 — 20 HuggingFace repos and 7 posts). `legal` rather than
-  the `id-legal-rag` collection, which reads better as an ordered chain but
-  holds only the written posts: the datasets and models are separate `repo`
-  entries and they are most of the evidence.
-- **Stage 7's Retrieval card DOES point at `#/collection/id-legal-rag`**, and
-  that overlap with stage 5 is accepted rather than overlooked. It is the only
-  route with retrieval work behind it — 250k regulation PDFs parsed, 3.5M
-  articles, article-level quoting — against three items on `#/tag/rag`. The
-  framings differ enough to carry it: stage 5 is one record in several forms,
-  stage 7 is the answer built against the record.
+- **Stage 5's cards are anchors too**, to `#/tag/computer-vision`,
+  `#/tag/legal` and `#/tag/audio`. Hearing was added once there was published
+  audio code behind it (Syrinx, Qwen Omni); before that the stage claimed two.
+- **Stage 7's three cards** go to `#/category/mcp`, `#/tag/rag` and
+  `#/category/agents`. Retrieval used to point at `#/collection/id-legal-rag`,
+  the written posts; the tag now holds the thing itself: Vera (the server),
+  Ravel (the compiler) and the corpora they serve. It overlaps stage 5's
+  `legal`, and that is accepted: stage 5 is one record in several forms, stage
+  7 is the answer built against the record. Supervision is last because it is
+  what checks the other two.
+- **Stage 8 names six projects** (`LANDING_WORK`), picked by hand, each line
+  taken from the project's own README. On a phone only the names show. The e2e
+  test checks every link on the page against the manifest.
 - **Stage 7's cards break the card pattern, knowingly.** Stage 1 and stage 5
   end every card with a short fragment naming the principle — "Knowledge that
   persists", "Four forms of one fact". Stage 7's end on a noun ("a chain") and
@@ -552,8 +554,8 @@ what it is usually printed next to.
 Two more rules the copy earns the hard way, both from stage 5:
 
 - **Claim only the modalities that exist.** Stage 5 was first drafted as the
-  five senses cross-checking each other. There is no finished audio work and
-  the vision work is old, so the copy went vague to cover the gap — it read as
+  five senses cross-checking each other. There was no finished audio work then and
+  the vision work was old, so the copy went vague to cover the gap — it read as
   atmosphere rather than as a claim. The honest version is narrower and
   sharper: one record held in several FORMS (scan, text, relations, questions),
   which is exactly what the corpus pipeline is. Vagueness is usually a symptom
@@ -1535,6 +1537,23 @@ reads IMAGE rather than PDF. pdf.js rejects a non-PDF outright, so both render
 sites (`initInlinePdfs` and `renderPdfPage`) branch on `isImageMedia()` *before*
 they load the library. It is an extension test, not a regex — see the note in
 js/app.js.
+
+### Keeping the manifest true to the profiles
+
+The landing page's topics, card counts, latest row and stage 8 all read the
+manifest, so work missing from it is missing from the page. It once listed 20
+GitHub repos and 34 HuggingFace ones while the profiles held 52 and 92.
+
+- **Public only.** Never name a private repo or dataset, here or in a commit.
+- **Descriptions come from the README or dataset card**, in plain words. Repeat
+  a limit the README states: Kestrel found no edge, the Finnish set is partial,
+  Carys is not for diagnosis.
+- **Left out on purpose:** the `RAW_*` datasets (22 source dumps behind the
+  legal corpora, one per publisher, which would bury the feed), and repos with
+  no README or card, whose page here would be empty.
+- **Dates:** a GitHub repo's last commit; for a legal corpus the snapshot date
+  its card states; otherwise the last update on HuggingFace.
+- The legal corpora share `collection: "legal-corpora"` and the `rag` tag.
 
 When you edit the manifest manually, keep it sorted by date (descending) —
 the admin UI sorts on read but human edits should match.

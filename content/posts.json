@@ -33,6 +33,793 @@
       "draft": false
     },
     {
+      "slug": "vera",
+      "title": "Vera",
+      "description": "Retrieval server for AI agents: routed hybrid search over legal and government corpora from many jurisdictions, every result cited to its source, on two CPU cores and no GPU.",
+      "date": "2026-12-24",
+      "category": "retrieval",
+      "tags": [
+        "mcp",
+        "rag",
+        "legal",
+        "retrieval",
+        "search"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Vera",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "ravel",
+      "title": "Ravel",
+      "description": "The compiler behind the legal corpora: turns a publisher's documents into a versioned, verifiable set of passages with citations and embeddings.",
+      "date": "2026-12-20",
+      "category": "retrieval",
+      "tags": [
+        "rag",
+        "legal",
+        "retrieval",
+        "parsing",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Ravel",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "indonesian-laws",
+      "title": "Indonesian Laws",
+      "description": "Indonesian laws and regulations at every level, national to city, retrieval-ready: 1,286,238 cited passages from 45,179 regulations.",
+      "date": "2026-12-20",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "indonesia",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_RAG_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "folio",
+      "title": "Folio",
+      "description": "Self-hosted MCP server and browser editor for graphic design. An agent writes and exports designs as plain YAML files.",
+      "date": "2026-12-18",
+      "category": "mcp",
+      "tags": [
+        "mcp",
+        "folio",
+        "design",
+        "open-source",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Folio",
+      "kind": "project",
+      "collection": "folio",
+      "order": 6,
+      "draft": false
+    },
+    {
+      "slug": "eu-case-law",
+      "title": "EU Case Law",
+      "description": "Judgments of the EU Court of Justice and General Court in English, 1954 to 2026: 210,871 cited passages from 17,595 documents.",
+      "date": "2026-12-05",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "case-law",
+        "european-union",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/EU_CASELAW_2612",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "swedish-parliamentary-record",
+      "title": "Swedish Parliamentary Record",
+      "description": "The documents Swedish law is made through: 1,536,952 passages from 306,324 bills, reports, motions and records.",
+      "date": "2026-12-05",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "sweden",
+        "parliament"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/SE_PARLIAMENT_2612",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "austrian-laws",
+      "title": "Austrian Laws",
+      "description": "Austrian federal law in force, consolidated: 173,875 passages with citations and embeddings.",
+      "date": "2026-12-05",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "austria",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/AT_LAWS_2612",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "taiwanese-laws",
+      "title": "Taiwanese Laws",
+      "description": "Every law and order in force in Taiwan: 170,329 passages from 8,283 texts.",
+      "date": "2026-12-05",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "taiwan",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/TW_LAWS_2612",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "hong-kong-laws",
+      "title": "Hong Kong Laws",
+      "description": "Hong Kong legislation in force, in English: 93,523 passages from 2,356 chapters and instruments.",
+      "date": "2026-12-05",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "hong-kong",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/HK_LAWS_2612",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "finnish-statutes",
+      "title": "Finnish Statutes",
+      "description": "Finnish statutes never amended since enactment: 47,244 passages from 3,927 statutes. A partial set, and labelled as one.",
+      "date": "2026-12-05",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "finland",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/FI_LAWS_2612",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "uk-acts",
+      "title": "UK Acts",
+      "description": "UK Public General Acts in force, 1801 to 2026: 250,244 passages from 3,470 Acts.",
+      "date": "2026-12-04",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "united-kingdom",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/UK_LAWS_2612",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "norwegian-laws",
+      "title": "Norwegian Laws",
+      "description": "Norwegian laws and central regulations in force: 116,807 passages from 5,924 texts.",
+      "date": "2026-12-04",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "norway",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/NO_LAWS_2612",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "spanish-laws",
+      "title": "Spanish Laws",
+      "description": "Spanish consolidated legislation, state and regional: 525,866 passages from 12,498 laws.",
+      "date": "2026-11-28",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "spain",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ES_LAWS_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "eu-laws",
+      "title": "EU Laws",
+      "description": "EU legal acts in force, in English: 290,367 passages from 23,289 acts.",
+      "date": "2026-11-28",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "european-union",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/EU_LAWS_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "us-federal-register",
+      "title": "US Federal Register",
+      "description": "Every daily issue from 2017 to 2025: 532,017 passages from 248,761 rules, proposals, notices and presidential documents.",
+      "date": "2026-11-28",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "regulation",
+        "usa",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/US_FR_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "thoth",
+      "title": "Thoth",
+      "description": "Self-hosted intelligence terminal: live public feeds — earthquakes, flights, fires, markets, advisories — in one database, on one globe, with the source kept for every point.",
+      "date": "2026-11-23",
+      "category": "data-engineering",
+      "tags": [
+        "osint",
+        "geospatial",
+        "postgresql",
+        "dashboard"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Thoth",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "harnesses",
+      "title": "Harnesses",
+      "description": "Eleven coding agents side by side in one Docker Compose stack, sharing a single model provider, each reachable from a browser terminal.",
+      "date": "2026-11-22",
+      "category": "agents",
+      "tags": [
+        "agents",
+        "docker",
+        "coding-agents",
+        "self-hosted"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Harnesses",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "pipeline",
+      "title": "Pipeline",
+      "description": "Local-first CI/CD for coding agents: code is built, tested and fixed on the machine before anything is pushed.",
+      "date": "2026-11-22",
+      "category": "automation",
+      "tags": [
+        "automation",
+        "mcp",
+        "agents",
+        "ci-cd",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Pipeline",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "kestrel",
+      "title": "Kestrel",
+      "description": "Signal detection and paper trading on live crypto markets. The research found no edge after fees, and says so.",
+      "date": "2026-11-22",
+      "category": "data-engineering",
+      "tags": [
+        "finance",
+        "crypto",
+        "time-series",
+        "python",
+        "postgresql"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Kestrel",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "japanese-laws",
+      "title": "Japanese Laws",
+      "description": "Every Japanese law in force, from the Constitution to ministerial ordinances: 519,066 passages from 8,994 laws.",
+      "date": "2026-11-22",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "japan",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/JP_LAWS_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "german-laws",
+      "title": "German Laws",
+      "description": "Every German federal law and ordinance in force: 126,041 passages from 6,146 texts.",
+      "date": "2026-11-22",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "germany",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/DE_LAWS_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "us-code-of-federal-regulations",
+      "title": "US Code of Federal Regulations",
+      "description": "The rules US federal agencies have made, from the official annual edition: 275,628 passages.",
+      "date": "2026-11-21",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "regulation",
+        "usa",
+        "cfr",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/US_CFR_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "canadian-laws",
+      "title": "Canadian Laws",
+      "description": "Consolidated federal Acts and regulations of Canada, in English: 154,094 passages from 5,874 instruments.",
+      "date": "2026-11-16",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "canada",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/CA_LAWS_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "french-case-law",
+      "title": "French Case Law",
+      "description": "Decisions of the French national courts, 1805 to 2026: 1,444,545 cited passages from 1,187,092 decisions.",
+      "date": "2026-11-08",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "case-law",
+        "france",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/FR_CASELAW_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "french-official-journal",
+      "title": "French Official Journal",
+      "description": "Every text the Journal officiel has published since 1990: 2,578,614 passages from 966,585 texts.",
+      "date": "2026-11-08",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "gazette",
+        "france",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/FR_GAZETTE_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "french-laws",
+      "title": "French Laws",
+      "description": "French codes, laws and decrees in force: 787,485 passages from 121,463 texts.",
+      "date": "2026-11-08",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "legislation",
+        "france",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/FR_LAWS_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "french-collective-agreements",
+      "title": "French Collective Agreements",
+      "description": "French collective labour agreements in force: 216,697 passages from 31,213 texts.",
+      "date": "2026-11-08",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "labour-law",
+        "france",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/FR_AGREEMENTS_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "cnil-decisions",
+      "title": "CNIL Decisions",
+      "description": "Deliberations of the French data-protection authority, 1979 to 2026: 14,675 passages.",
+      "date": "2026-11-08",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "data-protection",
+        "france",
+        "embeddings"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/FR_CNIL_2611",
+      "kind": "project",
+      "collection": "legal-corpora",
+      "draft": false
+    },
+    {
+      "slug": "business-documents",
+      "title": "Business Documents",
+      "description": "Fabricated purchase-to-payment paperwork from ASEAN and the US, clean and damaged, with the ground truth for every field.",
+      "date": "2026-11-03",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "synthetic",
+        "invoices",
+        "documents"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/Tern_Business_Documents",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "thoth-archive",
+      "title": "Thoth Archive",
+      "description": "Everything Thoth collected while it ran: about 970,000 events from 342 public sources, with the raw payloads.",
+      "date": "2026-11-02",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "osint",
+        "geospatial",
+        "time-series"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/thoth",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "kestrel-trades",
+      "title": "Kestrel Trades",
+      "description": "167,164 simulated crypto trades with the signals behind them, published as a negative result: no edge after fees.",
+      "date": "2026-11-02",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "finance",
+        "crypto",
+        "time-series"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/kestrel",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "id-reg-kg-2610",
+      "title": "ID REG KG 2610",
+      "description": "Indonesian regulation passages with dense and keyword vectors, as an earlier version of Vera served them.",
+      "date": "2026-11-02",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "legal",
+        "rag",
+        "embeddings",
+        "indonesia"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_KG_2610",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "optic",
+      "title": "Optic",
+      "description": "Document and vision extraction on a single 8 GB GPU: live text with a box overlay, or structured fields in batches.",
+      "date": "2026-10-22",
+      "category": "computer-vision",
+      "tags": [
+        "computer-vision",
+        "ocr",
+        "documents",
+        "self-hosted"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Optic",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "syrinx",
+      "title": "Syrinx",
+      "description": "Local audio workstation for speech, voice, music and sound effects on one 8 GB GPU, one model loaded at a time.",
+      "date": "2026-10-22",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "speech",
+        "text-to-speech",
+        "self-hosted"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Syrinx",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "syn",
+      "title": "Syn",
+      "description": "Desktop agent that works in the applications already open — Word, Excel, PowerPoint, the browser — while a person watches, interrupts and undoes.",
+      "date": "2026-10-21",
+      "category": "agents",
+      "tags": [
+        "agents",
+        "office",
+        "automation",
+        "windows",
+        "mcp"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Syn",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "carys",
+      "title": "Carys",
+      "description": "Medical and life-science imaging viewer that runs entirely in the browser, on the CPU. Nothing opened is uploaded. For education and research, not diagnosis.",
+      "date": "2026-10-02",
+      "category": "healthcare-ai",
+      "tags": [
+        "computer-vision",
+        "medical-imaging",
+        "biomedical",
+        "visualization"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Carys",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "mcp-documents",
+      "title": "MCP Documents",
+      "description": "MCP server for reading, extracting from and editing documents, PDF first. It works offline and nothing leaves the machine.",
+      "date": "2026-09-28",
+      "category": "mcp",
+      "tags": [
+        "mcp",
+        "documents",
+        "pdf",
+        "parsing",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/MCP_Documents",
+      "kind": "project",
+      "collection": "mcp-tools",
+      "order": 7,
+      "draft": false
+    },
+    {
+      "slug": "standards",
+      "title": "Standards",
+      "description": "Engineering standards split by domain, each file under 500 lines, so a project loads only the ones it needs.",
+      "date": "2026-09-18",
+      "category": "software-engineering",
+      "tags": [
+        "standards",
+        "open-source",
+        "agents"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Standards",
+      "kind": "project",
+      "draft": false
+    },
+    {
       "slug": "six-connectors-carry-everything",
       "title": "Six Connectors Carry Everything",
       "description": "Power Automate ships with 1,000+ connectors and 12,000+ actions. Almost everything an office week actually needs runs on six of them.",
@@ -256,6 +1043,41 @@
       "draft": false
     },
     {
+      "slug": "sift",
+      "title": "Sift",
+      "description": "MCP server that turns long video into short vertical clips. The agent picks the moments; every clip links back to its place in the source.",
+      "date": "2026-07-14",
+      "category": "automation",
+      "tags": [
+        "automation",
+        "mcp",
+        "video",
+        "agents"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Sift",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "pantheon",
+      "title": "Pantheon",
+      "description": "A fleet of agents, each with its own persona, isolated memory and Telegram bot, sharing one model. Published as a reference setup.",
+      "date": "2026-07-13",
+      "category": "agents",
+      "tags": [
+        "agents",
+        "docker",
+        "self-hosted"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Pantheon",
+      "kind": "project",
+      "draft": false
+    },
+    {
       "slug": "what-is-mcp-red-accent",
       "title": "What Is MCP?",
       "description": "A common plug between an AI model and the tools it can reach: one standard port, like USB-C but for software the model picks up and uses.",
@@ -367,6 +1189,59 @@
       "order": 2
     },
     {
+      "slug": "my-claude",
+      "title": "My Claude",
+      "description": "A Claude Code setup — settings, hooks and status line — that installs on Linux, macOS or Windows in one command.",
+      "date": "2026-06-01",
+      "category": "agents",
+      "tags": [
+        "agents",
+        "claude-code",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/My_Claude",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "krawl",
+      "title": "Krawl",
+      "description": "Crawler that takes any URL, works out how to read it, and stores the result in a database it can be queried from. No language model involved.",
+      "date": "2026-05-26",
+      "category": "automation",
+      "tags": [
+        "automation",
+        "web-scraping",
+        "crawler",
+        "typescript"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Krawl",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "data-synthesizer",
+      "title": "Data Synthesizer",
+      "description": "Synthetic-data pipeline built to run continuously on small cloud machines, switching between model providers when one fails.",
+      "date": "2026-05-25",
+      "category": "automation",
+      "tags": [
+        "automation",
+        "synthetic",
+        "dataset",
+        "llm"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/Data_Synthesizer",
+      "kind": "project",
+      "draft": false
+    },
+    {
       "slug": "id-regulation-knowledge-graph",
       "title": "Smarter Search: Giving AI a Map of Indonesian Law",
       "description": "Beyond simple vectors — a knowledge graph defining the relationships between laws, so the model understands how one regulation connects to another.",
@@ -386,6 +1261,46 @@
       "draft": false,
       "collection": "id-legal-rag",
       "order": 7
+    },
+    {
+      "slug": "mcp-tool-search",
+      "title": "MCP Tool Search",
+      "description": "Three tools that find the right one among hundreds, so a local model can use many MCP servers without filling its context.",
+      "date": "2026-04-21",
+      "category": "mcp",
+      "tags": [
+        "mcp",
+        "search",
+        "tools",
+        "llm"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/MCP_Tool_Search",
+      "kind": "project",
+      "collection": "mcp-tools",
+      "order": 8,
+      "draft": false
+    },
+    {
+      "slug": "mcp-screen-control",
+      "title": "MCP Screen Control",
+      "description": "Lets a local vision model see the desktop, find what it needs on screen, and use the mouse and keyboard. Nothing leaves the machine.",
+      "date": "2026-04-21",
+      "category": "mcp",
+      "tags": [
+        "mcp",
+        "computer-vision",
+        "automation",
+        "tools"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/MCP_Screen_Control",
+      "kind": "project",
+      "collection": "mcp-tools",
+      "order": 9,
+      "draft": false
     },
     {
       "slug": "mcp-data-analyst",
@@ -510,6 +1425,47 @@
       "draft": false
     },
     {
+      "slug": "idx-financial-statements",
+      "title": "IDX Financial Statements",
+      "description": "Filings of companies listed on the Indonesia Stock Exchange, as PDF, spreadsheet and XBRL.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "finance",
+        "indonesia",
+        "stock-market"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/IDX_Financial_Statements",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "idx-financial-statements-excel",
+      "title": "IDX Financial Statements Excel",
+      "description": "Balance sheets, income statements and cash flows of companies listed on the Indonesia Stock Exchange, as spreadsheets.",
+      "date": "2026-03-12",
+      "category": "datasets",
+      "tags": [
+        "huggingface",
+        "dataset",
+        "finance",
+        "indonesia",
+        "stock-market",
+        "excel"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/datasets/Azzindani/IDX_Financial_Statements_Excel",
+      "kind": "project",
+      "collection": "datasets",
+      "draft": false
+    },
+    {
       "slug": "deepseek-id-legal-preview-gguf",
       "title": "Deepseek ID Legal Preview GGUF",
       "description": "GGUF-quantized DeepSeek Indonesian legal preview for local llama.cpp inference.",
@@ -527,6 +1483,43 @@
       "repo": "https://huggingface.co/Azzindani/Deepseek_ID_Legal_Preview_GGUF",
       "kind": "project",
       "collection": "models",
+      "draft": false
+    },
+    {
+      "slug": "nanonets-ocr",
+      "title": "Nanonets OCR",
+      "description": "OCR and table extraction with a vision-language model, returning structured data from documents.",
+      "date": "2026-01-03",
+      "category": "computer-vision",
+      "tags": [
+        "computer-vision",
+        "ocr",
+        "documents",
+        "tables"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/06_Nanonets_OCRs",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "id-legal-rag",
+      "title": "ID Legal RAG",
+      "description": "Retrieval system for Indonesian law that combines semantic search with a knowledge graph of how regulations relate.",
+      "date": "2026-01-01",
+      "category": "retrieval",
+      "tags": [
+        "rag",
+        "legal",
+        "indonesia",
+        "knowledge-graph",
+        "retrieval"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/06_ID_Legal",
+      "kind": "project",
       "draft": false
     },
     {
@@ -628,6 +1621,23 @@
       "draft": false
     },
     {
+      "slug": "orca-viewer",
+      "title": "ORCA Viewer",
+      "description": "Browser viewer for ORCA quantum-chemistry output: molecules in 3D, vibrations, orbitals and spectra.",
+      "date": "2025-11-28",
+      "category": "chemistry",
+      "tags": [
+        "chemistry",
+        "visualization",
+        "quantum-chemistry"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/06_ORCA_Viewer",
+      "kind": "project",
+      "draft": false
+    },
+    {
       "slug": "id-legal-qa-syndeepthink",
       "title": "ID Legal QA SynDeepThink",
       "description": "Synthetic legal Q&A with deep-reasoning traces.",
@@ -668,6 +1678,60 @@
       "draft": false,
       "collection": "id-legal-rag",
       "order": 6
+    },
+    {
+      "slug": "qwen-vl",
+      "title": "Qwen VL",
+      "description": "Document processing service on Qwen3-VL: reading, field extraction and multi-step checks.",
+      "date": "2025-11-22",
+      "category": "computer-vision",
+      "tags": [
+        "computer-vision",
+        "ocr",
+        "qwen",
+        "documents"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/06_QwenVL",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "layoutlm",
+      "title": "LayoutLM",
+      "description": "Form and document understanding with LayoutLMv3, using where the words sit as well as what they say.",
+      "date": "2025-11-22",
+      "category": "computer-vision",
+      "tags": [
+        "computer-vision",
+        "documents",
+        "layout",
+        "ocr"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/06_LayoutLM",
+      "kind": "project",
+      "draft": false
+    },
+    {
+      "slug": "qwen-omni",
+      "title": "Qwen Omni",
+      "description": "Turn-based voice conversation with Qwen2.5-Omni: speech in, text and speech out.",
+      "date": "2025-11-22",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "speech",
+        "qwen",
+        "voice-assistant"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/06_QwenOmni",
+      "kind": "project",
+      "draft": false
     },
     {
       "slug": "deepseek-id-legal-preview",
@@ -812,6 +1876,26 @@
       "collection": "id-legal-rag",
       "featured": true,
       "order": 3
+    },
+    {
+      "slug": "deepseek-id-legal-preview-fp4",
+      "title": "Deepseek ID Legal Preview FP4",
+      "description": "4-bit build of the Indonesian legal preview model.",
+      "date": "2025-11-02",
+      "category": "models",
+      "tags": [
+        "huggingface",
+        "deepseek",
+        "legal",
+        "indonesia",
+        "quantization"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/Azzindani/Deepseek_ID_Legal_Preview_FP4",
+      "kind": "project",
+      "collection": "models",
+      "draft": false
     },
     {
       "slug": "id-legal-qa-syn",
@@ -1291,6 +2375,26 @@
       "draft": false
     },
     {
+      "slug": "qwen3-0-6b-id-legal",
+      "title": "Qwen3 0.6B ID Legal",
+      "description": "Qwen3 0.6B fine-tuned on Indonesian legal text.",
+      "date": "2025-06-06",
+      "category": "models",
+      "tags": [
+        "huggingface",
+        "qwen",
+        "legal",
+        "indonesia",
+        "fine-tuning"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://huggingface.co/Azzindani/Qwen3_0.6B_ID_Legal",
+      "kind": "project",
+      "collection": "models",
+      "draft": false
+    },
+    {
       "slug": "id-reg-parsed",
       "title": "ID REG Parsed",
       "description": "Parsed Indonesian regulations — structured text extraction.",
@@ -1308,6 +2412,24 @@
       "repo": "https://huggingface.co/datasets/Azzindani/ID_REG_Parsed",
       "kind": "project",
       "collection": "datasets",
+      "draft": false
+    },
+    {
+      "slug": "llm-fine-tune",
+      "title": "LLM Fine Tune",
+      "description": "Step-by-step LoRA fine-tuning notebooks for language models, ready for Colab and Kaggle.",
+      "date": "2025-05-20",
+      "category": "nlp",
+      "tags": [
+        "llm",
+        "fine-tuning",
+        "lora",
+        "python"
+      ],
+      "image": "",
+      "type": "repo",
+      "repo": "https://github.com/azzindani/03_LLM_Fine_Tune",
+      "kind": "project",
       "draft": false
     },
     {

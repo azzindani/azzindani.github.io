@@ -1,372 +1,470 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <title>Azzindani</title>
-  <subtitle>Data science and AI — Indonesian legal AI datasets and models, office automation, and computer vision projects.</subtitle>
+  <subtitle>Open AI tools, datasets and models — legal retrieval, MCP servers, agents, office automation and computer vision.</subtitle>
   <link href="https://azzindani.github.io/feed.xml" rel="self"/>
   <link href="https://azzindani.github.io/"/>
-  <updated>2026-09-06T00:00:00.000Z</updated>
+  <updated>2026-12-24T00:00:00.000Z</updated>
   <id>https://azzindani.github.io/</id>
   <author><name>Azzindani</name></author>
   <entry>
-    <title>How This Site Works</title>
-    <link href="https://azzindani.github.io/#/post/docs-getting-started"/>
-    <id>https://azzindani.github.io/#/post/docs-getting-started</id>
-    <updated>2026-09-06T00:00:00.000Z</updated>
-    <published>2026-09-06T00:00:00.000Z</published>
+    <title>Vera</title>
+    <link href="https://azzindani.github.io/#/post/vera"/>
+    <id>https://azzindani.github.io/#/post/vera</id>
+    <updated>2026-12-24T00:00:00.000Z</updated>
+    <published>2026-12-24T00:00:00.000Z</published>
     <author><name>Azzindani</name></author>
-    <summary>The moving parts: a static SPA, one manifest, and no build step.</summary>
-    <category term="docs"/>
-  </entry>
-  <entry>
-    <title>Publishing a Post</title>
-    <link href="https://azzindani.github.io/#/post/docs-writing-posts"/>
-    <id>https://azzindani.github.io/#/post/docs-writing-posts</id>
-    <updated>2026-09-06T00:00:00.000Z</updated>
-    <published>2026-09-06T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>The manifest schema, the four post types, and what the editor does for you.</summary>
-    <category term="docs"/>
-  </entry>
-  <entry>
-    <title>Six Connectors Carry Everything</title>
-    <link href="https://azzindani.github.io/#/pdf/six-connectors-carry-everything"/>
-    <id>https://azzindani.github.io/#/pdf/six-connectors-carry-everything</id>
-    <updated>2026-08-14T00:00:00.000Z</updated>
-    <published>2026-08-14T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Power Automate ships with 1,000+ connectors and 12,000+ actions. Almost everything an office week actually needs runs on six of them.</summary>
-    <category term="power-automate"/>
-    <category term="office"/>
-    <category term="automation"/>
-  </entry>
-  <entry>
-    <title>Nobody Memorises Power Automate</title>
-    <link href="https://azzindani.github.io/#/pdf/nobody-memorises-power-automate"/>
-    <id>https://azzindani.github.io/#/pdf/nobody-memorises-power-automate</id>
-    <updated>2026-08-12T00:00:00.000Z</updated>
-    <published>2026-08-12T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>An expression language of its own, and more connectors than anyone can hold in their head. I stopped trying, and started asking ChatGPT instead.</summary>
-    <category term="power-automate"/>
-    <category term="automation"/>
-    <category term="llm"/>
-  </entry>
-  <entry>
-    <title>Honestly? ChatGPT Wrote This Macro</title>
-    <link href="https://azzindani.github.io/#/pdf/honestly-chatgpt-wrote-this"/>
-    <id>https://azzindani.github.io/#/pdf/honestly-chatgpt-wrote-this</id>
-    <updated>2026-08-10T00:00:00.000Z</updated>
-    <published>2026-08-10T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>It renames 200 files in about four seconds — and what using AI honestly looks like when the macro is not really yours.</summary>
-    <category term="excel"/>
-    <category term="automation"/>
-    <category term="llm"/>
-  </entry>
-  <entry>
-    <title>Your First Automation Is Two Steps Long</title>
-    <link href="https://azzindani.github.io/#/pdf/automation-is-a-skill-you-already-have"/>
-    <id>https://azzindani.github.io/#/pdf/automation-is-a-skill-you-already-have</id>
-    <updated>2026-08-07T00:00:00.000Z</updated>
-    <published>2026-08-07T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>If you can write an Excel formula you can build a Power Automate flow, and it is already sitting in your Microsoft 365. The whole thing, start to finish.</summary>
-    <category term="power-automate"/>
-    <category term="office"/>
-    <category term="automation"/>
-  </entry>
-  <entry>
-    <title>Automation Is Not Magic. It Is Consistency.</title>
-    <link href="https://azzindani.github.io/#/pdf/what-i-learned-implementing-power-automate"/>
-    <id>https://azzindani.github.io/#/pdf/what-i-learned-implementing-power-automate</id>
-    <updated>2026-08-04T00:00:00.000Z</updated>
-    <published>2026-08-04T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>What actually happened after the flows went live, including the part nobody warns you about. The hard part was never the tool.</summary>
-    <category term="power-automate"/>
-    <category term="automation"/>
-  </entry>
-  <entry>
-    <title>What Power Automate Actually Does</title>
-    <link href="https://azzindani.github.io/#/pdf/what-power-automate-can-do"/>
-    <id>https://azzindani.github.io/#/pdf/what-power-automate-can-do</id>
-    <updated>2026-08-02T00:00:00.000Z</updated>
-    <published>2026-08-02T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>It can automate your tasks, but only if you define everything. Not a magic wand: a set of steps a human had to notice, decide and describe first.</summary>
-    <category term="power-automate"/>
-    <category term="automation"/>
-  </entry>
-  <entry>
-    <title>Stop Hunting Data in PDFs</title>
-    <link href="https://azzindani.github.io/#/pdf/building-a-document-parser"/>
-    <id>https://azzindani.github.io/#/pdf/building-a-document-parser</id>
-    <updated>2026-07-30T00:00:00.000Z</updated>
-    <published>2026-07-30T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>A working document parser, built in Excel. What it took, and where it broke.</summary>
-    <category term="excel"/>
-    <category term="parsing"/>
-    <category term="automation"/>
-  </entry>
-  <entry>
-    <title>Stop Doing Repetitive Work by Hand</title>
-    <link href="https://azzindani.github.io/#/pdf/excel-vba-in-practice"/>
-    <id>https://azzindani.github.io/#/pdf/excel-vba-in-practice</id>
-    <updated>2026-07-28T00:00:00.000Z</updated>
-    <published>2026-07-28T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Three things I automated in Excel that I used to do manually, and what each one actually cost me before.</summary>
-    <category term="excel"/>
-    <category term="vba"/>
-    <category term="automation"/>
-  </entry>
-  <entry>
-    <title>You Are Ignoring These Office Superpowers</title>
-    <link href="https://azzindani.github.io/#/pdf/underrated-office-tools"/>
-    <id>https://azzindani.github.io/#/pdf/underrated-office-tools</id>
-    <updated>2026-07-26T00:00:00.000Z</updated>
-    <published>2026-07-26T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>The Microsoft Office tool stack most people never open, and what each one replaces.</summary>
-    <category term="office"/>
-    <category term="tools"/>
-    <category term="automation"/>
-  </entry>
-  <entry>
-    <title>MCP vs Connectors</title>
-    <link href="https://azzindani.github.io/#/pdf/mcp-vs-connectors"/>
-    <id>https://azzindani.github.io/#/pdf/mcp-vs-connectors</id>
-    <updated>2026-07-24T00:00:00.000Z</updated>
-    <published>2026-07-24T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Same job, opposite philosophy. What each one is, who fills in the values, who builds it, and when to use which.</summary>
+    <summary>Retrieval server for AI agents: routed hybrid search over legal and government corpora from many jurisdictions, every result cited to its source, on two CPU cores and no GPU.</summary>
     <category term="mcp"/>
-    <category term="automation"/>
-    <category term="tools"/>
-  </entry>
-  <entry>
-    <title>Can This Be Automated?</title>
-    <link href="https://azzindani.github.io/#/pdf/can-this-be-automated"/>
-    <id>https://azzindani.github.io/#/pdf/can-this-be-automated</id>
-    <updated>2026-07-20T00:00:00.000Z</updated>
-    <published>2026-07-20T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Five questions, no code, ten minutes. Run them on one task: yes five times and build it, yes twice and leave it alone.</summary>
-    <category term="automation"/>
-    <category term="tools"/>
-  </entry>
-  <entry>
-    <title>Automation or Agentic AI?</title>
-    <link href="https://azzindani.github.io/#/pdf/automation-to-agentic-ai"/>
-    <id>https://azzindani.github.io/#/pdf/automation-to-agentic-ai</id>
-    <updated>2026-07-16T00:00:00.000Z</updated>
-    <published>2026-07-16T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>You do not have to choose. What I learned building with both, and a simple way to start today.</summary>
-    <category term="automation"/>
-    <category term="agents"/>
-    <category term="llm"/>
-  </entry>
-  <entry>
-    <title>What Is MCP?</title>
-    <link href="https://azzindani.github.io/#/pdf/what-is-mcp-red-accent"/>
-    <id>https://azzindani.github.io/#/pdf/what-is-mcp-red-accent</id>
-    <updated>2026-07-12T00:00:00.000Z</updated>
-    <published>2026-07-12T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>A common plug between an AI model and the tools it can reach: one standard port, like USB-C but for software the model picks up and uses.</summary>
-    <category term="mcp"/>
-    <category term="tools"/>
-  </entry>
-  <entry>
-    <title>Folio — Architecture Decisions</title>
-    <link href="https://azzindani.github.io/#/pdf/folio-architecture-decisions"/>
-    <id>https://azzindani.github.io/#/pdf/folio-architecture-decisions</id>
-    <updated>2026-07-09T00:00:00.000Z</updated>
-    <published>2026-07-09T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>The engineering decisions behind a local-first, model-native design engine.</summary>
-    <category term="folio"/>
-    <category term="design"/>
-    <category term="open-source"/>
-  </entry>
-  <entry>
-    <title>Finally. I Just Ask.</title>
-    <link href="https://azzindani.github.io/#/pdf/finally-i-just-ask"/>
-    <id>https://azzindani.github.io/#/pdf/finally-i-just-ask</id>
-    <updated>2026-07-07T00:00:00.000Z</updated>
-    <published>2026-07-07T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>No fonts to pick, no colour theory, no hunting for the right asset. I write what I mean and the design shows up.</summary>
-    <category term="folio"/>
-    <category term="design"/>
-  </entry>
-  <entry>
-    <title>Folio — An Introduction</title>
-    <link href="https://azzindani.github.io/#/pdf/folio-an-introduction"/>
-    <id>https://azzindani.github.io/#/pdf/folio-an-introduction</id>
-    <updated>2026-07-02T00:00:00.000Z</updated>
-    <published>2026-07-02T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>A local-first design studio. Describe it in plain words and watch it become a finished design.</summary>
-    <category term="folio"/>
-    <category term="design"/>
-    <category term="open-source"/>
-  </entry>
-  <entry>
-    <title>Folio — Redefining Creative Velocity</title>
-    <link href="https://azzindani.github.io/#/pdf/folio-project-poster1"/>
-    <id>https://azzindani.github.io/#/pdf/folio-project-poster1</id>
-    <updated>2026-06-30T00:00:00.000Z</updated>
-    <published>2026-06-30T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>A local, small model running entirely on your machine: minutes instead of hours, engine plus editor, no cloud APIs.</summary>
-    <category term="folio"/>
-    <category term="design"/>
-  </entry>
-  <entry>
-    <title>Folio — Design by Asking</title>
-    <link href="https://azzindani.github.io/#/pdf/folio-the-pitch"/>
-    <id>https://azzindani.github.io/#/pdf/folio-the-pitch</id>
-    <updated>2026-06-30T00:00:00.000Z</updated>
-    <published>2026-06-30T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>An open-source design engine you drive from the model you already use. No platform fee stacked on top, no lock-in, your files stay yours.</summary>
-    <category term="folio"/>
-    <category term="design"/>
-    <category term="open-source"/>
-  </entry>
-  <entry>
-    <title>Smarter Search: Giving AI a Map of Indonesian Law</title>
-    <link href="https://azzindani.github.io/#/pdf/id-regulation-knowledge-graph"/>
-    <id>https://azzindani.github.io/#/pdf/id-regulation-knowledge-graph</id>
-    <updated>2026-05-04T00:00:00.000Z</updated>
-    <published>2026-05-04T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Beyond simple vectors — a knowledge graph defining the relationships between laws, so the model understands how one regulation connects to another.</summary>
-    <category term="knowledge-graph"/>
-    <category term="legal"/>
-    <category term="indonesia"/>
     <category term="rag"/>
-    <category term="huggingface"/>
-  </entry>
-  <entry>
-    <title>MCP Data Analyst</title>
-    <link href="https://azzindani.github.io/#/post/mcp-data-analyst"/>
-    <id>https://azzindani.github.io/#/post/mcp-data-analyst</id>
-    <updated>2026-04-20T00:00:00.000Z</updated>
-    <published>2026-04-20T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>MCP server exposing data-analytics tooling — pandas, SQL, profiling — to any MCP-compatible LLM client.</summary>
-    <category term="mcp"/>
-    <category term="data-analysis"/>
-    <category term="pandas"/>
-    <category term="tools"/>
-  </entry>
-  <entry>
-    <title>MCP Machine Learning</title>
-    <link href="https://azzindani.github.io/#/post/mcp-machine-learning"/>
-    <id>https://azzindani.github.io/#/post/mcp-machine-learning</id>
-    <updated>2026-04-18T00:00:00.000Z</updated>
-    <published>2026-04-18T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>MCP server giving an LLM hands-on access to scikit-learn / training pipelines for in-chat experimentation.</summary>
-    <category term="mcp"/>
-    <category term="machine-learning"/>
-    <category term="scikit-learn"/>
-    <category term="tools"/>
-  </entry>
-  <entry>
-    <title>MCP Web Browser</title>
-    <link href="https://azzindani.github.io/#/post/mcp-web-browser"/>
-    <id>https://azzindani.github.io/#/post/mcp-web-browser</id>
-    <updated>2026-04-10T00:00:00.000Z</updated>
-    <published>2026-04-10T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Headless browser as an MCP tool — page fetch, DOM query, screenshot — usable from inside any LLM session.</summary>
-    <category term="mcp"/>
-    <category term="browser"/>
-    <category term="scraping"/>
-    <category term="tools"/>
-  </entry>
-  <entry>
-    <title>MCP Microsoft Office</title>
-    <link href="https://azzindani.github.io/#/post/mcp-microsoft-office"/>
-    <id>https://azzindani.github.io/#/post/mcp-microsoft-office</id>
-    <updated>2026-04-05T00:00:00.000Z</updated>
-    <published>2026-04-05T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Read / edit / generate Word, Excel, PowerPoint files through the Model Context Protocol.</summary>
-    <category term="mcp"/>
-    <category term="office"/>
-    <category term="automation"/>
-    <category term="tools"/>
-  </entry>
-  <entry>
-    <title>MCP Math</title>
-    <link href="https://azzindani.github.io/#/post/mcp-math"/>
-    <id>https://azzindani.github.io/#/post/mcp-math</id>
-    <updated>2026-03-28T00:00:00.000Z</updated>
-    <published>2026-03-28T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Symbolic + numeric mathematics tools served over MCP for reliable LLM math reasoning.</summary>
-    <category term="mcp"/>
-    <category term="math"/>
-    <category term="symbolic"/>
-    <category term="tools"/>
-  </entry>
-  <entry>
-    <title>MCP File System</title>
-    <link href="https://azzindani.github.io/#/post/mcp-file-system"/>
-    <id>https://azzindani.github.io/#/post/mcp-file-system</id>
-    <updated>2026-03-20T00:00:00.000Z</updated>
-    <published>2026-03-20T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Sandboxed file-system operations exposed as MCP tools — list, read, write, search.</summary>
-    <category term="mcp"/>
-    <category term="file-system"/>
-    <category term="sandbox"/>
-    <category term="tools"/>
-  </entry>
-  <entry>
-    <title>Deepseek ID Legal Preview GGUF</title>
-    <link href="https://azzindani.github.io/#/post/deepseek-id-legal-preview-gguf"/>
-    <id>https://azzindani.github.io/#/post/deepseek-id-legal-preview-gguf</id>
-    <updated>2026-01-05T00:00:00.000Z</updated>
-    <published>2026-01-05T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>GGUF-quantized DeepSeek Indonesian legal preview for local llama.cpp inference.</summary>
-    <category term="huggingface"/>
-    <category term="deepseek"/>
-    <category term="gguf"/>
-    <category term="quantization"/>
     <category term="legal"/>
+    <category term="retrieval"/>
+    <category term="search"/>
   </entry>
   <entry>
-    <title>ID REG KG 2511</title>
-    <link href="https://azzindani.github.io/#/post/id-reg-kg-2511"/>
-    <id>https://azzindani.github.io/#/post/id-reg-kg-2511</id>
-    <updated>2025-12-26T00:00:00.000Z</updated>
-    <published>2025-12-26T00:00:00.000Z</published>
+    <title>Ravel</title>
+    <link href="https://azzindani.github.io/#/post/ravel"/>
+    <id>https://azzindani.github.io/#/post/ravel</id>
+    <updated>2026-12-20T00:00:00.000Z</updated>
+    <published>2026-12-20T00:00:00.000Z</published>
     <author><name>Azzindani</name></author>
-    <summary>Indonesian regulation KG snapshot (2025-11).</summary>
-    <category term="huggingface"/>
-    <category term="dataset"/>
-    <category term="knowledge-graph"/>
-    <category term="indonesia"/>
-  </entry>
-  <entry>
-    <title>ID REG Embed 2510</title>
-    <link href="https://azzindani.github.io/#/post/id-reg-embed-2510"/>
-    <id>https://azzindani.github.io/#/post/id-reg-embed-2510</id>
-    <updated>2025-12-18T00:00:00.000Z</updated>
-    <published>2025-12-18T00:00:00.000Z</published>
-    <author><name>Azzindani</name></author>
-    <summary>Indonesian regulation embeddings (2025-10).</summary>
-    <category term="huggingface"/>
-    <category term="dataset"/>
+    <summary>The compiler behind the legal corpora: turns a publisher&apos;s documents into a versioned, verifiable set of passages with citations and embeddings.</summary>
+    <category term="rag"/>
+    <category term="legal"/>
+    <category term="retrieval"/>
+    <category term="parsing"/>
     <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Indonesian Laws</title>
+    <link href="https://azzindani.github.io/#/post/indonesian-laws"/>
+    <id>https://azzindani.github.io/#/post/indonesian-laws</id>
+    <updated>2026-12-20T00:00:00.000Z</updated>
+    <published>2026-12-20T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Indonesian laws and regulations at every level, national to city, retrieval-ready: 1,286,238 cited passages from 45,179 regulations.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
     <category term="indonesia"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Folio</title>
+    <link href="https://azzindani.github.io/#/post/folio"/>
+    <id>https://azzindani.github.io/#/post/folio</id>
+    <updated>2026-12-18T00:00:00.000Z</updated>
+    <published>2026-12-18T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Self-hosted MCP server and browser editor for graphic design. An agent writes and exports designs as plain YAML files.</summary>
+    <category term="mcp"/>
+    <category term="folio"/>
+    <category term="design"/>
+    <category term="open-source"/>
+    <category term="tools"/>
+  </entry>
+  <entry>
+    <title>EU Case Law</title>
+    <link href="https://azzindani.github.io/#/post/eu-case-law"/>
+    <id>https://azzindani.github.io/#/post/eu-case-law</id>
+    <updated>2026-12-05T00:00:00.000Z</updated>
+    <published>2026-12-05T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Judgments of the EU Court of Justice and General Court in English, 1954 to 2026: 210,871 cited passages from 17,595 documents.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="case-law"/>
+    <category term="european-union"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Swedish Parliamentary Record</title>
+    <link href="https://azzindani.github.io/#/post/swedish-parliamentary-record"/>
+    <id>https://azzindani.github.io/#/post/swedish-parliamentary-record</id>
+    <updated>2026-12-05T00:00:00.000Z</updated>
+    <published>2026-12-05T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>The documents Swedish law is made through: 1,536,952 passages from 306,324 bills, reports, motions and records.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="sweden"/>
+    <category term="parliament"/>
+  </entry>
+  <entry>
+    <title>Austrian Laws</title>
+    <link href="https://azzindani.github.io/#/post/austrian-laws"/>
+    <id>https://azzindani.github.io/#/post/austrian-laws</id>
+    <updated>2026-12-05T00:00:00.000Z</updated>
+    <published>2026-12-05T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Austrian federal law in force, consolidated: 173,875 passages with citations and embeddings.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="austria"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Taiwanese Laws</title>
+    <link href="https://azzindani.github.io/#/post/taiwanese-laws"/>
+    <id>https://azzindani.github.io/#/post/taiwanese-laws</id>
+    <updated>2026-12-05T00:00:00.000Z</updated>
+    <published>2026-12-05T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Every law and order in force in Taiwan: 170,329 passages from 8,283 texts.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="taiwan"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Hong Kong Laws</title>
+    <link href="https://azzindani.github.io/#/post/hong-kong-laws"/>
+    <id>https://azzindani.github.io/#/post/hong-kong-laws</id>
+    <updated>2026-12-05T00:00:00.000Z</updated>
+    <published>2026-12-05T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Hong Kong legislation in force, in English: 93,523 passages from 2,356 chapters and instruments.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="hong-kong"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Finnish Statutes</title>
+    <link href="https://azzindani.github.io/#/post/finnish-statutes"/>
+    <id>https://azzindani.github.io/#/post/finnish-statutes</id>
+    <updated>2026-12-05T00:00:00.000Z</updated>
+    <published>2026-12-05T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Finnish statutes never amended since enactment: 47,244 passages from 3,927 statutes. A partial set, and labelled as one.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="finland"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>UK Acts</title>
+    <link href="https://azzindani.github.io/#/post/uk-acts"/>
+    <id>https://azzindani.github.io/#/post/uk-acts</id>
+    <updated>2026-12-04T00:00:00.000Z</updated>
+    <published>2026-12-04T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>UK Public General Acts in force, 1801 to 2026: 250,244 passages from 3,470 Acts.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="united-kingdom"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Norwegian Laws</title>
+    <link href="https://azzindani.github.io/#/post/norwegian-laws"/>
+    <id>https://azzindani.github.io/#/post/norwegian-laws</id>
+    <updated>2026-12-04T00:00:00.000Z</updated>
+    <published>2026-12-04T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Norwegian laws and central regulations in force: 116,807 passages from 5,924 texts.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="norway"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Spanish Laws</title>
+    <link href="https://azzindani.github.io/#/post/spanish-laws"/>
+    <id>https://azzindani.github.io/#/post/spanish-laws</id>
+    <updated>2026-11-28T00:00:00.000Z</updated>
+    <published>2026-11-28T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Spanish consolidated legislation, state and regional: 525,866 passages from 12,498 laws.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="spain"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>EU Laws</title>
+    <link href="https://azzindani.github.io/#/post/eu-laws"/>
+    <id>https://azzindani.github.io/#/post/eu-laws</id>
+    <updated>2026-11-28T00:00:00.000Z</updated>
+    <published>2026-11-28T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>EU legal acts in force, in English: 290,367 passages from 23,289 acts.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="european-union"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>US Federal Register</title>
+    <link href="https://azzindani.github.io/#/post/us-federal-register"/>
+    <id>https://azzindani.github.io/#/post/us-federal-register</id>
+    <updated>2026-11-28T00:00:00.000Z</updated>
+    <published>2026-11-28T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Every daily issue from 2017 to 2025: 532,017 passages from 248,761 rules, proposals, notices and presidential documents.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="regulation"/>
+    <category term="usa"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Thoth</title>
+    <link href="https://azzindani.github.io/#/post/thoth"/>
+    <id>https://azzindani.github.io/#/post/thoth</id>
+    <updated>2026-11-23T00:00:00.000Z</updated>
+    <published>2026-11-23T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Self-hosted intelligence terminal: live public feeds — earthquakes, flights, fires, markets, advisories — in one database, on one globe, with the source kept for every point.</summary>
+    <category term="osint"/>
+    <category term="geospatial"/>
+    <category term="postgresql"/>
+    <category term="dashboard"/>
+  </entry>
+  <entry>
+    <title>Harnesses</title>
+    <link href="https://azzindani.github.io/#/post/harnesses"/>
+    <id>https://azzindani.github.io/#/post/harnesses</id>
+    <updated>2026-11-22T00:00:00.000Z</updated>
+    <published>2026-11-22T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Eleven coding agents side by side in one Docker Compose stack, sharing a single model provider, each reachable from a browser terminal.</summary>
+    <category term="agents"/>
+    <category term="docker"/>
+    <category term="coding-agents"/>
+    <category term="self-hosted"/>
+  </entry>
+  <entry>
+    <title>Pipeline</title>
+    <link href="https://azzindani.github.io/#/post/pipeline"/>
+    <id>https://azzindani.github.io/#/post/pipeline</id>
+    <updated>2026-11-22T00:00:00.000Z</updated>
+    <published>2026-11-22T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Local-first CI/CD for coding agents: code is built, tested and fixed on the machine before anything is pushed.</summary>
+    <category term="automation"/>
+    <category term="mcp"/>
+    <category term="agents"/>
+    <category term="ci-cd"/>
+    <category term="tools"/>
+  </entry>
+  <entry>
+    <title>Kestrel</title>
+    <link href="https://azzindani.github.io/#/post/kestrel"/>
+    <id>https://azzindani.github.io/#/post/kestrel</id>
+    <updated>2026-11-22T00:00:00.000Z</updated>
+    <published>2026-11-22T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Signal detection and paper trading on live crypto markets. The research found no edge after fees, and says so.</summary>
+    <category term="finance"/>
+    <category term="crypto"/>
+    <category term="time-series"/>
+    <category term="python"/>
+    <category term="postgresql"/>
+  </entry>
+  <entry>
+    <title>Japanese Laws</title>
+    <link href="https://azzindani.github.io/#/post/japanese-laws"/>
+    <id>https://azzindani.github.io/#/post/japanese-laws</id>
+    <updated>2026-11-22T00:00:00.000Z</updated>
+    <published>2026-11-22T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Every Japanese law in force, from the Constitution to ministerial ordinances: 519,066 passages from 8,994 laws.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="japan"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>German Laws</title>
+    <link href="https://azzindani.github.io/#/post/german-laws"/>
+    <id>https://azzindani.github.io/#/post/german-laws</id>
+    <updated>2026-11-22T00:00:00.000Z</updated>
+    <published>2026-11-22T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Every German federal law and ordinance in force: 126,041 passages from 6,146 texts.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="germany"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>US Code of Federal Regulations</title>
+    <link href="https://azzindani.github.io/#/post/us-code-of-federal-regulations"/>
+    <id>https://azzindani.github.io/#/post/us-code-of-federal-regulations</id>
+    <updated>2026-11-21T00:00:00.000Z</updated>
+    <published>2026-11-21T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>The rules US federal agencies have made, from the official annual edition: 275,628 passages.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="regulation"/>
+    <category term="usa"/>
+    <category term="cfr"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Canadian Laws</title>
+    <link href="https://azzindani.github.io/#/post/canadian-laws"/>
+    <id>https://azzindani.github.io/#/post/canadian-laws</id>
+    <updated>2026-11-16T00:00:00.000Z</updated>
+    <published>2026-11-16T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Consolidated federal Acts and regulations of Canada, in English: 154,094 passages from 5,874 instruments.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="canada"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>French Case Law</title>
+    <link href="https://azzindani.github.io/#/post/french-case-law"/>
+    <id>https://azzindani.github.io/#/post/french-case-law</id>
+    <updated>2026-11-08T00:00:00.000Z</updated>
+    <published>2026-11-08T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Decisions of the French national courts, 1805 to 2026: 1,444,545 cited passages from 1,187,092 decisions.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="case-law"/>
+    <category term="france"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>French Official Journal</title>
+    <link href="https://azzindani.github.io/#/post/french-official-journal"/>
+    <id>https://azzindani.github.io/#/post/french-official-journal</id>
+    <updated>2026-11-08T00:00:00.000Z</updated>
+    <published>2026-11-08T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Every text the Journal officiel has published since 1990: 2,578,614 passages from 966,585 texts.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="gazette"/>
+    <category term="france"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>French Laws</title>
+    <link href="https://azzindani.github.io/#/post/french-laws"/>
+    <id>https://azzindani.github.io/#/post/french-laws</id>
+    <updated>2026-11-08T00:00:00.000Z</updated>
+    <published>2026-11-08T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>French codes, laws and decrees in force: 787,485 passages from 121,463 texts.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="legislation"/>
+    <category term="france"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>French Collective Agreements</title>
+    <link href="https://azzindani.github.io/#/post/french-collective-agreements"/>
+    <id>https://azzindani.github.io/#/post/french-collective-agreements</id>
+    <updated>2026-11-08T00:00:00.000Z</updated>
+    <published>2026-11-08T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>French collective labour agreements in force: 216,697 passages from 31,213 texts.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="labour-law"/>
+    <category term="france"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>CNIL Decisions</title>
+    <link href="https://azzindani.github.io/#/post/cnil-decisions"/>
+    <id>https://azzindani.github.io/#/post/cnil-decisions</id>
+    <updated>2026-11-08T00:00:00.000Z</updated>
+    <published>2026-11-08T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Deliberations of the French data-protection authority, 1979 to 2026: 14,675 passages.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="legal"/>
+    <category term="rag"/>
+    <category term="data-protection"/>
+    <category term="france"/>
+    <category term="embeddings"/>
+  </entry>
+  <entry>
+    <title>Business Documents</title>
+    <link href="https://azzindani.github.io/#/post/business-documents"/>
+    <id>https://azzindani.github.io/#/post/business-documents</id>
+    <updated>2026-11-03T00:00:00.000Z</updated>
+    <published>2026-11-03T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Fabricated purchase-to-payment paperwork from ASEAN and the US, clean and damaged, with the ground truth for every field.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="synthetic"/>
+    <category term="invoices"/>
+    <category term="documents"/>
+  </entry>
+  <entry>
+    <title>Thoth Archive</title>
+    <link href="https://azzindani.github.io/#/post/thoth-archive"/>
+    <id>https://azzindani.github.io/#/post/thoth-archive</id>
+    <updated>2026-11-02T00:00:00.000Z</updated>
+    <published>2026-11-02T00:00:00.000Z</published>
+    <author><name>Azzindani</name></author>
+    <summary>Everything Thoth collected while it ran: about 970,000 events from 342 public sources, with the raw payloads.</summary>
+    <category term="huggingface"/>
+    <category term="dataset"/>
+    <category term="osint"/>
+    <category term="geospatial"/>
+    <category term="time-series"/>
   </entry>
 </feed>

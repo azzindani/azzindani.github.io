@@ -13,7 +13,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const ORIGIN = process.env.SITE_ORIGIN || 'https://azzindani.github.io';
 const SITE_TITLE = 'Azzindani';
-const SITE_DESC = 'Data science and AI — Indonesian legal AI datasets and models, office automation, and computer vision projects.';
+const SITE_DESC = 'Open AI tools, datasets and models — legal retrieval, MCP servers, agents, office automation and computer vision.';
 const AUTHOR = 'Azzindani';
 
 const manifestPath = path.join(ROOT, 'content/posts.json');
